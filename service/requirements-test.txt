@@ -1,0 +1,4 @@
+# For the test suite only; the service never imports these.
+-r requirements.txt
+pytest>=8
+pyrtcm>=1.2.4,<2    # reference decoder for tests/test_rtcm_pyrtcm.py

@@ -1,0 +1,85 @@
+# smol-assist client configuration: /etc/smol-assist/client.toml
+#
+# Read by smol-assist-inject and smol-assist-validate (the systemd unit hands it over as a credential,
+# so only root reads the file itself). Owner root, mode 0600: it holds this
+# receiver's precise position. The client refuses a file anyone but its owner
+# can change. Keys left out take the default given beside them. Any option on
+# the command line overrides the file for that run (--help lists them).
+
+[receiver]
+# How the client reaches the receiver:
+#   "gpsd"    through gpsd, which keeps the device and passes UBX messages
+#             both ways (as ubxtool does). gpsd, and whatever reads from it,
+#             carry on running. gpsd must be allowed to write to the device
+#             (not started read-only, -b).
+#   "serial"  the device itself, opened exclusively: nothing else (gpsd, a
+#             time daemon, a socat bridge) may have it open while this runs.
+mode = "gpsd"
+
+# gpsd mode:
+# gpsd = "127.0.0.1:2947"     # where gpsd listens
+# device = "/dev/gnss0"       # which of gpsd's devices; only needed if it has more than one
+
+# serial mode:
+# device = "/dev/ttyACM0"     # required: the receiver's USB (CDC) or UART device
+# baud = 38400                # a UART's speed; leave out for USB
+
+[position]
+# The receiver's own position, written to the receiver alone
+# (MGA-INI-POS_LLH). It never leaves this host: the service gets only the
+# rounded position in [privacy].
+latitude = 51.178860          # degrees, + north
+longitude = -1.826176         # degrees, + east
+
+# Height above the WGS84 ellipsoid (HAE), metres. This is the "height" a
+# GNSS receiver reports, NOT height above mean sea level (MSL). HAE = MSL +
+# geoid separation; the separation is about +48 m in southern England, so
+# Stonehenge's ground at about 101 m MSL is about 149 m HAE.
+height_m = 149.0
+
+# How far the true position may be from the one above, metres, as one
+# standard deviation (what the receiver takes). For scale: the fifth decimal
+# of a degree is about 1 m, the third about 100 m. A surveyed position can
+# say 5; a position read off a map, 50.
+accuracy_m = 50               # default 100
+
+[privacy]
+# ---------------------------------------------------------------------------
+# What leaves this host. The service is asked for the satellites in view from
+# the position ROUNDED to this many decimals of a degree; the precise position
+# above is never sent.
+#   1        about 11 km (default; all the service needs)
+#   0        about 110 km
+#   "none"   no position at all: every satellite is sent, about twice the
+#            download, and nothing about where this receiver is
+# ---------------------------------------------------------------------------
+precision = 1
+
+[service]
+# The smol-assist service to ask: required, there is no default. Anyone can
+# run one (service/INSTALL.md in the repository), on another host or this one.
+#   https://...         any host; the certificate is checked
+#   http://127.0.0.1:8000, http://[::1]:8000, http://localhost:8000
+#                       plain http, to a service on this host only, and only
+#                       with plain_http = true
+server = "https://assist.example.org"
+# plain_http = false    # allow http:// to this host (127.0.0.0/8, ::1, localhost)
+# gnss = ["gps", "gal", "bds", "qzss", "glo"]   # default: every system the receiver takes
+
+[pacing]
+# Every frame is answered by the receiver's MGA-ACK.
+# window = 2          # frames written ahead of their ACKs. Default: 2 in gpsd
+#                     # mode (on an Intel E810's GNSS path each ACK is held
+#                     # back about a second unless another write follows; two in
+#                     # flight took 65 frames from 72 s to 6 s), 1 in serial
+#                     # mode (stop and wait, u-blox's advice).
+# transit_s = 0.2     # seconds added to the time accuracy sent in
+#                     # MGA-INI-TIME_UTC, for the message's way to the receiver.
+#                     # Default 0.2 in gpsd mode, 0.05 in serial mode.
+# ack_timeout_s = 1.5 # an unanswered frame is written once more after this
+
+[time]
+# Nothing is sent until this host's clock is synchronised, as chrony reports
+# it; the accuracy sent to the receiver is chrony's bound plus transit_s.
+# accuracy_s = 0.01   # trust the clock to this many seconds instead of asking
+#                     # chrony (for a host without chrony, or testing)

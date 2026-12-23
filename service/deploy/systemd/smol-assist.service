@@ -1,0 +1,40 @@
+[Unit]
+Description=smol-assist GNSS assistance web service
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+# Reads state.json and store.json in /var/lib/smol-assist (group smol-assist).
+SupplementaryGroups=smol-assist
+WorkingDirectory=/opt/smol-assist
+Environment=SMOL_ASSIST_DATA_DIR=/var/lib/smol-assist
+# Behind Apache or nginx on the Unix socket: the last X-Forwarded-For address is the client.
+Environment=SMOL_ASSIST_TRUST_PROXY=1
+RuntimeDirectory=smol-assist
+RuntimeDirectoryMode=0750
+UMask=0007
+# ONE worker: the per-address rate limit and the response cache live in the process.
+# The access log leaves out the query string: requests carry a client's
+# (rounded) position, which is not kept (API.md, Privacy). %% is systemd's %.
+ExecStart=/opt/smol-assist/.venv/bin/gunicorn --workers 1 --threads 4 --bind unix:/run/smol-assist/gunicorn.sock --umask 0007 --access-logfile - --access-logformat '%%(t)s "%%(m)s %%(U)s" %%(s)s %%(B)s %%(L)ss "%%(a)s"' --error-logfile - wsgi:app
+Restart=on-failure
+RestartSec=2
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# The configuration directory holds the token: not even visible here.
+InaccessiblePaths=-/etc/smol-assist
+ReadOnlyPaths=-/var/lib/smol-assist
+
+[Install]
+WantedBy=multi-user.target

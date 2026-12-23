@@ -1,0 +1,11 @@
+[Unit]
+Description=smol-assist data acquisition every 5 minutes
+
+[Timer]
+# The fetcher works out what is due itself; this only needs to be frequent.
+OnCalendar=*:0/5
+AccuracySec=15s
+OnBootSec=1min
+
+[Install]
+WantedBy=timers.target

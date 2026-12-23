@@ -1,0 +1,36 @@
+[Unit]
+Description=smol-assist ingest (NTRIP and RINEX into the store)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=smol-assist
+Group=smol-assist
+WorkingDirectory=/opt/smol-assist
+Environment=SMOL_ASSIST_LOG_LEVEL=INFO
+ExecStart=/opt/smol-assist/.venv/bin/python -m smol_assist.ingest
+Restart=always
+RestartSec=10
+# On stop it writes a last snapshot.
+TimeoutStopSec=30
+
+# /var/lib/smol-assist, shared with the fetcher (same user).
+StateDirectory=smol-assist
+StateDirectoryMode=0750
+UMask=0027
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

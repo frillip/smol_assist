@@ -1,0 +1,34 @@
+[Unit]
+Description=smol-assist: GNSS assistance for the receiver, if it has no fix
+Documentation=https://github.com/frillip/smol_assist/blob/main/client/INSTALL.md
+# smol-assist.service: a service on this host (ignored where there is none).
+After=network-online.target gpsd.service chronyd.service smol-assist.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# The configuration (deploy/client.toml.example) holds the receiver's precise
+# position: the file stays root's alone (0600), and systemd hands the service
+# a private copy.
+LoadCredential=client.toml:/etc/smol-assist/client.toml
+WorkingDirectory=/opt/smol-assist/client
+ExecStart=/usr/bin/python3 -m smol_assist_client.inject --config ${CREDENTIALS_DIRECTORY}/client.toml
+# Exit 3: chrony not synchronised yet (just after boot); 4: the service or the
+# receiver unreachable. Both clear up on their own: try again a minute later.
+# Not 1 (the receiver refused frames: the timer's next run tries again) or 2
+# (the configuration is wrong: retrying cannot help).
+Restart=on-failure
+RestartSec=60
+RestartPreventExitStatus=1 2
+DynamicUser=yes
+# Serial mode: the service's user must be able to open the device. For a
+# device owned by group dialout (most USB and UART receivers):
+#SupplementaryGroups=dialout
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

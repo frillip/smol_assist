@@ -1,0 +1,31 @@
+[Unit]
+Description=smol-assist data acquisition (one pass)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=smol-assist
+Group=smol-assist
+WorkingDirectory=/opt/smol-assist
+Environment=SMOL_ASSIST_LOG_LEVEL=INFO
+ExecStart=/opt/smol-assist/.venv/bin/python -m smol_assist.acquire run
+TimeoutStartSec=15min
+
+# /var/lib/smol-assist, owned by smol-assist:smol-assist. Files are written
+# 0640 in group smol-assist, which the web service joins to read them.
+StateDirectory=smol-assist
+StateDirectoryMode=0750
+UMask=0027
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

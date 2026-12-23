@@ -1,0 +1,9 @@
+[Unit]
+Description=smol-assist: check the receiver every 15 minutes, assist it if it has no fix
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=15min
+
+[Install]
+WantedBy=timers.target

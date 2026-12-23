@@ -1,0 +1,53 @@
+# smol-assist configuration: /etc/smol-assist/smol-assist.toml
+#
+# Read by the fetcher (Earthdata token) and the ingest service (NTRIP
+# credentials), both running as the smol-assist user. Holds secrets, so:
+# owner root, group smol-assist, mode 0640. Both refuse to start if the file
+# is world-readable or group/world-writable. The web service never reads it
+# (its unit cannot even see /etc/smol-assist).
+
+# Where fetched files and the state file live. The web service reads the
+# same directory (SMOL_ASSIST_DATA_DIR in its unit).
+data_dir = "/var/lib/smol-assist"
+
+# Fetched files older than this are removed, except each dataset's newest.
+keep_days = 3
+
+[cddis]
+# Earthdata Login user token: https://urs.earthdata.nasa.gov/ -> Generate Token.
+# Sent as "Authorization: Bearer", only to the archive's own host. Tokens
+# expire: the fetcher logs a warning 14 days before, and /ready reports
+# auth=false from then on.
+token = "PASTE-TOKEN-HERE"
+
+# Optional:
+# base_url = "https://cddis.nasa.gov/archive/gnss/data"
+# user_agent = "smol-assist/0.1.0-dev (assist.example.org)"
+# timeout_s = 30
+
+[stations]
+# IGS long station names whose hourly mixed navigation (_MN) files are
+# fetched each hour. Choose a handful, well spread, from
+#   cd /opt/smol-assist && sudo -u smol-assist .venv/bin/python -m smol_assist.acquire stations
+# (Europe, East Asia or Australia for BeiDou, the Americas, the southern
+# hemisphere). APO100USA is the only one checked so far.
+hourly = ["LICC00GBR", "BRUX00BEL", "KOS100NLD", "APO100USA", "KOUG00GUF",
+          "HARB00ZAF", "GAMG00KOR", "YARR00AUS", "THTG00PYF", "BRST00FRA"]
+
+# The ephemeris set counts as usable while at least this many stations
+# have a fresh file.
+min_fresh = 1
+
+[ntrip]
+# NTRIP v2 over TLS. Optional: without this section the ingest service uses
+# the RINEX files only. Credentials are sent over HTTPS only.
+host = "products.igs-ip.net"
+port = 443
+username = "PASTE-USERNAME"
+password = "PASTE-PASSWORD"
+# Merged broadcast ephemeris streams. BCEP00BKG0 is the primary; BCEP00CAS0
+# (AIR-CAS, different software) is an independent second opinion: records
+# both deliver count as confirmed, and any disagreement withholds the record.
+mountpoints = ["BCEP00BKG0", "BCEP00CAS0"]
+# A stream silent for this long is reconnected.
+# timeout_s = 60
