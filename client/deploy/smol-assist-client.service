@@ -12,14 +12,21 @@ Type=oneshot
 # a private copy.
 LoadCredential=client.toml:/etc/smol-assist/client.toml
 WorkingDirectory=/opt/smol-assist/client
-ExecStart=/usr/bin/python3 -m smol_assist_client.inject --config ${CREDENTIALS_DIRECTORY}/client.toml
-# Exit 3: chrony not synchronised yet (just after boot); 4: the service or the
-# receiver unreachable. Both clear up on their own: try again a minute later.
-# Not 1 (the receiver refused frames: the timer's next run tries again) or 2
-# (the configuration is wrong: retrying cannot help).
-Restart=on-failure
-RestartSec=60
-RestartPreventExitStatus=1 2
+# The timer runs this every minute. --state remembers each fetch (times only),
+# so a receiver without a fix is fetched for once per start-up and again when
+# its set is due, not every minute; a failed fetch waits 5 minutes (state.py).
+# No Restart=: the timer's next run is the retry.
+StateDirectory=smol-assist-client
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -m smol_assist_client.inject --config ${CREDENTIALS_DIRECTORY}/client.toml --state ${STATE_DIRECTORY}/state.json
+# A run that finds a fix logs nothing (its lines are debug), and this also drops
+# systemd's own Starting/Finished lines, about 1440 of each a day. A run that
+# fetches or fails logs at notice. To see every run: LogLevelMax=debug in a
+# drop-in (systemctl edit), or run the client by hand.
+LogLevelMax=notice
+# Lines without a priority of their own (a Python traceback, "No module named
+# ...") are errors, not info, so LogLevelMax does not drop them.
+SyslogLevel=err
 DynamicUser=yes
 # Serial mode: the service's user must be able to open the device. For a
 # device owned by group dialout (most USB and UART receivers):

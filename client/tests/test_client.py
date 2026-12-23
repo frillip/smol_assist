@@ -400,3 +400,194 @@ def test_redirects_not_followed():
             fetch.fetch(fetch.Request(f"http://127.0.0.1:{server.server_port}", plain_http=True))
     finally:
         server.shutdown()
+
+
+# --- the unit's every-minute runs: state ------------------------------------------------------
+
+def test_every_minute_fetches_only_on_reset_or_when_due(clock, trusted, tmp_path):
+    from smol_assist_client import state
+    path = tmp_path / "state.json"
+    service = SimService(make_store(), lambda: clock["now"] - 30)
+    sim = SimReceiver()
+    gpsd = SimGpsd(sim)
+    assert run_inject(service, gpsd, "--state", str(path)) == 0      # first run: fetch
+    assert len(service.requests) == 1 and path.stat().st_mode & 0o777 == 0o600
+    assert "lat" not in path.read_text()                              # times only
+    for _ in range(3):                                                # no fix, a minute apart: nothing
+        clock["now"] += 60
+        sim.msss += 60000
+        assert run_inject(service, SimGpsd(sim), "--state", str(path)) == 0
+    assert len(service.requests) == 1
+    clock["now"] += 30                                                # the receiver is reset
+    sim.msss = 2000
+    assert run_inject(service, SimGpsd(sim), "--state", str(path)) == 0
+    assert len(service.requests) == 2
+    saved = state.load(path)                                          # then due again at expires
+    clock["now"] = max(saved.expires, saved.assisted + state.RETRY_AFTER_ASSIST) + 1
+    sim.msss += int((clock["now"] - saved.assisted) * 1000)
+    assert run_inject(service, SimGpsd(sim), "--state", str(path)) == 0
+    assert len(service.requests) == 3
+
+
+def test_failed_fetch_waits_unless_the_receiver_is_reset(clock, trusted, tmp_path):
+    from smol_assist_client import state
+    path = tmp_path / "state.json"
+    service = SimService(make_store(), lambda: clock["now"] - 3600)   # stale answers: a failure
+    sim = SimReceiver()
+    assert run_inject(service, SimGpsd(sim), "--state", str(path)) == 4
+    clock["now"] += 60
+    sim.msss += 60000
+    assert run_inject(service, SimGpsd(sim), "--state", str(path)) == 0 and len(service.requests) == 1
+    sim.msss = 1000                                                   # reset: try at once
+    assert run_inject(service, SimGpsd(sim), "--state", str(path)) == 4 and len(service.requests) == 2
+    clock["now"] += state.RETRY_AFTER_FAILURE + 1                     # and after the wait
+    sim.msss += (state.RETRY_AFTER_FAILURE + 1) * 1000
+    assert run_inject(service, SimGpsd(sim), "--state", str(path)) == 4 and len(service.requests) == 3
+
+
+def test_state_decisions():
+    from smol_assist_client.state import State, decide, after_failure
+    assert decide(State(), 1000, 900)[0]
+    s = State(receiver_start=900, assisted=1000, expires=4000)
+    assert not decide(s, 1300, 900)[0] and decide(s, 4001, 900)[0] and decide(s, 1300, 1200)[0]
+    f = after_failure(s, 900, 2000, 900)                              # Retry-After longer than the wait
+    assert not decide(f, 2600, 900)[0] and decide(f, 2901, 900)[0]
+    assert State() == __import__("smol_assist_client.state").state.load(None)
+
+
+# --- the watcher ------------------------------------------------------------------------------
+
+def _watch_settings(*argv):
+    from smol_assist_client import config
+    p = argparse.ArgumentParser()
+    config.add_arguments(p)
+    return config.from_arguments(p.parse_args(["--no-config", "--plain-http", "--lat", "51.178860",
+                                               "--lon", "-1.826176", "--height", "149", *argv]))
+
+
+@pytest.fixture
+def quick(monkeypatch):
+    from smol_assist_client import watch
+    monkeypatch.setattr(watch, "HOLD_S", 0.3)
+    monkeypatch.setattr(watch, "RECHECK_S", 0.6)
+    monkeypatch.setattr(watch, "POLL_S", 0.1)
+    return watch
+
+
+def _step_for(w, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        w.step(0.05)
+
+
+def test_watch_gpsd_assists_after_the_fix_is_lost(clock, trusted, quick, tmp_path):
+    service = SimService(make_store(), lambda: clock["now"] - 30)
+    sim = SimReceiver(has_fix=True)
+    gpsd = SimGpsd(sim)
+    s = _watch_settings("--server", service.url, "--gpsd", f"127.0.0.1:{gpsd.port}")
+    w = quick.Watcher(s, tmp_path / "state.json")
+    try:
+        _step_for(w, 1.0)                                     # a fix: nothing sent, nothing fetched
+        assert w.fix is True and w.checks == 0 and service.requests == [] and sim.received == []
+        sim.has_fix, sim.msss = False, 1000                   # cold boot
+        _step_for(w, 0.15)
+        assert w.checks == 0                                  # not before HOLD_S
+        _step_for(w, 0.4)
+        assert w.checks == 1 and len(service.requests) == 1 and sim.mga
+        _step_for(w, 1.5)                                     # still no fix: checked again, not fetched
+        assert w.checks >= 2 and len(service.requests) == 1
+        mon_ver = [f for f in sim.received if f[2:4] == bytes((0x0A, 0x04))]
+        nav_status = [f for f in sim.received if f[2:4] == bytes((0x01, 0x03))]
+        assert len(mon_ver) == 1 and len(nav_status) == w.checks   # identity asked once
+        sim.has_fix = True
+        _step_for(w, 0.3)
+        assert w.fix is True
+        checks = w.checks
+        _step_for(w, 1.0)
+        assert w.checks == checks
+    finally:
+        w.close()
+
+
+def test_watch_gpsd_lost_raises_for_a_retry(clock, trusted, quick, tmp_path):
+    from smol_assist_client.transport import TransportError
+    sim = SimReceiver(has_fix=True)
+    gpsd = SimGpsd(sim)
+    w = quick.Watcher(_watch_settings("--server", "http://127.0.0.1:9", "--gpsd", f"127.0.0.1:{gpsd.port}"), None)
+    _step_for(w, 0.3)
+    gpsd.stop()
+    with pytest.raises((TransportError, OSError)):
+        _step_for(w, 1.0)
+    w.close()
+
+
+def test_watch_backs_off_and_comes_back(quick):
+    from smol_assist_client.transport import TransportError
+    pauses = []
+
+    class Fake:
+        def next(self, timeout):
+            return True
+
+        def close(self):
+            pass
+
+    class W(quick.Watcher):
+        opens = 0
+
+        def _open(self):
+            W.opens += 1
+            if W.opens <= 4:
+                raise TransportError("no gpsd")
+            if W.opens == 5:
+                return Fake()
+            raise KeyboardInterrupt                           # end the test
+
+        def step(self, timeout=1.0):
+            super().step(timeout)
+            self.close()                                      # reopen each step, to see the sequence
+
+    w = W(_watch_settings("--server", "http://127.0.0.1:9"), None, sleep=pauses.append)
+    with pytest.raises(KeyboardInterrupt):
+        w.run_forever()
+    assert pauses == [1.0, 2.0, 4.0, 8.0]
+
+
+def test_watch_serial_holds_the_device_and_spots_a_reset(clock, trusted, quick, tmp_path):
+    import os
+    import threading
+    master, slave = os.openpty()
+    path = os.ttyname(slave)
+    sim = SimReceiver(module="NEO-M9N", firmware="SPG 4.04", protocol="32.01", has_fix=True)
+    running = True
+
+    def pump():                                               # the pty's far end is the receiver
+        import select
+        while running:
+            r, _, _ = select.select([master], [], [], 0.02)
+            if r:
+                try:
+                    sim.write(os.read(master, 65536))
+                except OSError:
+                    return
+            out = sim.take_output()
+            if out:
+                os.write(master, out)
+
+    threading.Thread(target=pump, daemon=True).start()
+    service = SimService(make_store(), lambda: clock["now"] - 30)
+    w = quick.Watcher(_watch_settings("--server", service.url, "--serial", path), tmp_path / "state.json")
+    try:
+        _step_for(w, 0.6)
+        assert w.fix is True and service.requests == []
+        if os.geteuid() != 0:                                 # TIOCEXCL does not stop root
+            with pytest.raises(OSError):
+                os.open(path, os.O_RDWR | os.O_NOCTTY)        # held exclusively
+        sim.has_fix, sim.msss = False, 500                    # reset
+        _step_for(w, 1.2)
+        assert len(service.requests) == 1 and any(f[3] == 0x00 for f in sim.mga)
+    finally:
+        running = False
+        w.close()
+        os.close(master)
+        os.close(slave)

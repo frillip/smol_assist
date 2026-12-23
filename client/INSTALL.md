@@ -1,13 +1,24 @@
 # smol-assist client: installation
 
-`smol-assist-inject` on a Linux host with a u-blox receiver: Debian or
-Ubuntu, systemd, the system's Python, chrony for the time. The model:
+The client on a Linux host with a u-blox receiver: Debian or Ubuntu, systemd,
+the system's Python, chrony for the time. The model:
 
-- **One oneshot unit and a timer.** `smol-assist-client.timer` starts
-  `smol-assist-client.service` two minutes after boot and every 15 minutes
-  after the last run. A run asks the receiver whether it has a fix: with one
-  it ends there and sends nothing; without one it fetches assistance and
-  writes it to the receiver.
+- **Watched, or checked every minute: one or the other.**
+  - `smol-assist-client-watch.service` (recommended) runs all the time and
+    watches the receiver: gpsd's TPV reports in gpsd mode, NAV-STATUS every
+    2 s in serial mode. Two seconds after the fix goes (a reset, a cold
+    boot, the antenna lost), it checks the receiver and assists it: seconds
+    after a reset, not up to a minute.
+  - `smol-assist-client.timer` starts the oneshot `smol-assist-client.service`
+    20 seconds after boot and every minute after: no process left running,
+    but up to a minute late.
+
+  Either way a check asks the receiver whether it has a fix: with one it ends
+  there and sends nothing. Without one it fetches assistance and writes it,
+  but only once per receiver start-up and again when that set is due (the
+  service's `expires`, at least 5 minutes on), and 5 minutes after a failed
+  fetch: it remembers its fetches in `/var/lib/smol-assist-client/`, which
+  both share. Nothing is logged while the receiver has a fix.
 - **No account of its own.** The unit runs under a transient user
   (`DynamicUser=`) with the file system read-only. It needs only the network
   and gpsd's socket (or, in serial mode, the device).
@@ -18,7 +29,7 @@ Ubuntu, systemd, the system's Python, chrony for the time. The model:
 - **Two ways to the receiver.** `gpsd` mode (the default) goes through gpsd,
   which keeps the device: anything else reading from gpsd carries on.
   `serial` mode opens the device itself, exclusively, for a receiver nothing
-  else uses.
+  else uses; the watcher then holds it the whole time.
 - **Standard library only.** The client uses the service's MGA encoder
   (`service/smol_assist/ubx_mga.py`), copied beside it; nothing to install
   from PyPI.
@@ -119,28 +130,67 @@ Expect `accepted` equal to the frames sent plus two (time and position),
 run much longer than a few seconds, call for `[pacing] window` (the comment
 in the file).
 
-## 4. Unit and timer
+## 4. Units
+
+Copy all three; then enable one of the two ways (4a or 4b).
 
 ```bash
-sudo cp deploy/smol-assist-client.service deploy/smol-assist-client.timer /etc/systemd/system/
+sudo cp deploy/smol-assist-client-watch.service deploy/smol-assist-client.service \
+        deploy/smol-assist-client.timer /etc/systemd/system/
 sudo systemctl daemon-reload
+```
+
+Serial mode: the transient user must be able to open the device. Uncomment
+`SupplementaryGroups=dialout` in the unit you use (for a device owned by
+group `dialout`), and make sure nothing else holds the device.
+
+### 4a. Watched (recommended)
+
+```bash
+sudo systemctl enable --now smol-assist-client-watch.service
+journalctl -u smol-assist-client-watch.service -f
+```
+
+It logs `watching the receiver …` and `the receiver has a fix`. Then
+cold-start the receiver (in gpsd mode: `ubxtool -p COLDBOOT`): within a
+second or two `the receiver has no fix: checking in 2 s …`, then `no fix:
+the receiver started since it was last assisted`, the fetch, `sent …,
+accepted …`, and `the receiver has a fix` again. Starting it stops the
+timer (`Conflicts=`). gpsd restarted, or the device unplugged: it says so
+and tries again every few seconds, up to every 30 s.
+
+### 4b. Every minute
+
+```bash
 sudo systemctl start smol-assist-client.service
 journalctl -u smol-assist-client.service -n 20
 sudo systemctl enable --now smol-assist-client.timer
 ```
 
-With a fix the run logs `the receiver has a fix: nothing to do` and ends. To
-see a real run, cold-start the receiver first (in gpsd mode:
-`ubxtool -p COLDBOOT`), then start the service and read the journal.
+With a fix the run ends and logs nothing. To see a real run, cold-start
+the receiver and wait for the next minute, or start the service at once,
+then read the journal: `no fix: the receiver started since it was last
+assisted`, the fetch, and `sent …, accepted …`.
 
-Serial mode: the transient user must be able to open the device. Uncomment
-`SupplementaryGroups=dialout` in the unit (for a device owned by group
-`dialout`), and make sure nothing else holds the device.
+### Logging
+
+Both units keep notice and above (`LogLevelMax=notice`): what fetched or
+failed, and (watched) the fix coming and going. Checks that fetch nothing
+are at debug and dropped; `sudo systemctl edit <unit>` with
+`[Service]` and `LogLevelMax=debug` shows them.
+
+### Switching
+
+To the timer: `sudo systemctl disable --now smol-assist-client-watch.service`,
+then 4b. To the watcher: `sudo systemctl disable --now
+smol-assist-client.timer`, then 4a. `smol-assist-client.service` can be
+started by hand alongside either.
 
 ## Updating
 
 Copy `smol_assist_client/` (and `ubx_mga.py` if the service's encoder
-changed) to `/opt/smol-assist/`. The next run uses them. A new key in
+changed) to `/opt/smol-assist/`. The timer's next run uses them; the
+watcher after `sudo systemctl restart smol-assist-client-watch.service`. A new key in
 `deploy/client.toml.example` has a default, so the installed file keeps
 working; copy the key across to change it.
 
@@ -149,7 +199,7 @@ working; copy the key across to change it.
 | Code | Meaning | The unit |
 | --- | --- | --- |
 | 0 | Done, or the receiver has a fix | Ends |
-| 1 | The receiver refused frames, or some had no MGA-ACK | Fails; the timer tries again |
-| 2 | Bad arguments or configuration | Fails; fix the file |
-| 3 | This host's time is not trusted (chrony not synchronised): nothing sent | Restarts a minute later |
-| 4 | The service, gpsd or the receiver could not be reached | Restarts a minute later |
+| 1 | The receiver refused frames, or some had no MGA-ACK | Fails; remembered, so no new set until it is due or the receiver restarts |
+| 2 | Bad arguments or configuration | Fails every minute until the file is fixed |
+| 3 | This host's time is not trusted (chrony not synchronised): nothing sent | Fails; the next minute tries again (just after boot) |
+| 4 | The service, gpsd or the receiver could not be reached | Fails; the receiver: next minute; the service: 5 minutes, or its `Retry-After` |

@@ -11,7 +11,9 @@ the command line.
 
 What it does, in order:
  1. asks the receiver who it is (MON-VER) and whether it has a fix (NAV-STATUS);
-    with a fix it stops there, unless --force;
+    with a fix it stops there, unless --force. Without one, and with --state
+    (the unit's), it fetches only if the receiver started since it was last
+    assisted, or that set is due again (state.py): the unit runs it every minute;
  2. checks this host's time with chrony: without synchronised time it sends
     nothing (a receiver given ephemerides with the wrong time is worse off);
  3. fetches /assist with the position rounded to [privacy] precision decimals
@@ -30,13 +32,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections import Counter
+from pathlib import Path
 import sys
 import time
 
 from smol_assist import ubx_mga
 
-from . import CLIENT_VERSION, config, fetch, frames, timesrc
+from . import CLIENT_VERSION, config, fetch, frames, state, timesrc
 from .receiver import Receiver, ReceiverError, SendReport
 from .transport import DeviceTransport, GpsdTransport, TransportError
 
@@ -47,8 +51,34 @@ from .transport import DeviceTransport, GpsdTransport, TransportError
 TIME_TRANSIT_ALLOWANCE = 0.05
 
 
-def log(*parts) -> None:
-    print(*parts, file=sys.stderr, flush=True)
+def _to_journal() -> bool:
+    """stderr is the journal (systemd sets JOURNAL_STREAM to its device and inode)."""
+    stream = os.environ.get("JOURNAL_STREAM")
+    if not stream:
+        return False
+    try:
+        st = os.fstat(sys.stderr.fileno())
+    except (OSError, ValueError):
+        return False
+    return stream == f"{st.st_dev}:{st.st_ino}"
+
+
+JOURNAL = _to_journal()
+ERR, NOTICE, DEBUG = 3, 5, 7
+
+
+def log(*parts, level: int = NOTICE) -> None:
+    """To stderr. In the journal with a priority: the unit keeps notice and above
+    (LogLevelMax=notice), so a run that does nothing (the receiver has a fix, or
+    was just assisted) leaves no lines; one that fetches or fails says so."""
+    text = " ".join(str(p) for p in parts)
+    if JOURNAL:
+        text = "\n".join(f"<{level}>{line}" for line in text.split("\n"))
+    print(text, file=sys.stderr, flush=True)
+
+
+def debug(*parts) -> None:
+    log(*parts, level=DEBUG)
 
 
 def open_transport(s: config.Settings):
@@ -117,30 +147,64 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--timing", action="store_true", help="print how long each MGA-ACK took")
     p.add_argument("--dry-run", action="store_true", help="fetch and build, print, write nothing")
     p.add_argument("--json", action="store_true", help="print a JSON summary on stdout")
+    p.add_argument("--state", type=Path, metavar="FILE",
+                   help="remember fetches here, so a run every minute fetches only when the receiver "
+                        "was reset or its set is due again (the unit passes one)")
     args = p.parse_args(argv)
     try:
         s = config.from_arguments(args)
     except config.ConfigError as exc:
         log(f"configuration: {exc}")
         return 2
-    log(f"settings: {s.describe()} ({s.source})")
-    for note in s.notes:
-        log(f"  note: {note}")
+    return run(s, state_path=args.state, force=args.force, dry_run=args.dry_run,
+               timing=args.timing, as_json=args.json)
 
-    rx = None
+
+def run(s: config.Settings, *, state_path: Path | None = None, force: bool = False,
+        dry_run: bool = False, timing: bool = False, as_json: bool = False,
+        rx: Receiver | None = None, known: dict | None = None) -> int:
+    """One check of the receiver and, if it needs it, one fetch and injection; the exit
+    status above. rx: a receiver already open (the watcher's, in serial mode); otherwise
+    the transport is opened here and closed after. known: the watcher's memory of the
+    receiver's identity (MON-VER), filled on the first check and used after."""
+    args = argparse.Namespace(state=state_path, force=force, dry_run=dry_run, timing=timing, json=as_json)
+    settings_line = f"settings: {s.describe()} ({s.source})"
+    debug(settings_line)
+    for note in s.notes:
+        debug(f"  note: {note}")
+
     transport = None
+    memory = state.load(args.state) if not args.dry_run else state.State()
+    receiver_start = None
     try:
         identity = None
         if not args.dry_run:
-            transport = open_transport(s)
-            rx = Receiver(transport, log)
-            identity = rx.identity()
-            log(f"receiver: {identity.module} {identity.firmware} protocol {identity.protocol} "
-                f"({identity.family}), {identity.gnss}")
-            has_fix, _, _ = rx.fix()
+            if rx is None:
+                transport = open_transport(s)
+                rx = Receiver(transport, log)
+            identity = known.get("identity") if known is not None else None
+            if identity is None:
+                identity = rx.identity()
+                if known is not None:
+                    known["identity"] = identity
+            receiver_line = (f"receiver: {identity.module} {identity.firmware} protocol {identity.protocol} "
+                             f"({identity.family}), {identity.gnss}")
+            debug(receiver_line)
+            has_fix, _, msss = rx.fix()
+            receiver_start = time.time() - msss / 1000
             if has_fix and not args.force:
-                log("the receiver has a fix: nothing to do (--force to inject anyway)")
+                debug("the receiver has a fix: nothing to do (--force to inject anyway)")
                 return 0
+            go, why = state.decide(memory, time.time(), receiver_start)
+            if args.state is not None and not go and not args.force:
+                debug(f"no fix, but {why}")
+                return 0
+            # From here the run does something: in the journal, its context goes in too
+            # (on a terminal those lines are already there).
+            if JOURNAL:
+                log(settings_line)
+                log(receiver_line)
+            log(f"no fix{'' if args.state is None else ': ' + why}" if not has_fix else "--force: assisting with a fix")
 
         if s.time_accuracy_s is not None:
             host = timesrc.HostTime(True, s.time_accuracy_s, "as configured")
@@ -173,6 +237,11 @@ def main(argv: list[str] | None = None) -> int:
         started = time.monotonic()
         report = inject(rx, built.frames, host, leap, s.position, s.ack_timeout_s, s.window, s.transit_s)
         elapsed = time.monotonic() - started
+        # Remembered once written, refused frames or not: the same set again a minute later
+        # would fare no better. A run cut short (the receiver lost) is not remembered, so the
+        # next one tries again.
+        if args.state is not None:
+            state.save(args.state, state.after_assist(receiver_start, now, answer.get("expires")))
         log(f"sent {report.sent}, accepted {report.accepted}, refused {len(report.refused)}, "
             f"unacknowledged {len(report.unacknowledged)} in {elapsed:.1f} s")
         if args.timing:
@@ -189,6 +258,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if not report.refused and not report.unacknowledged else 1
     except fetch.FetchError as exc:
         log(f"service: {exc}")
+        if args.state is not None and receiver_start is not None:
+            state.save(args.state, state.after_failure(memory, receiver_start, time.time(), exc.retry_after))
         return 4
     except (TransportError, ReceiverError, OSError) as exc:
         log(f"receiver: {exc}")

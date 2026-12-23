@@ -18,7 +18,9 @@ MIN_REMAINING = 600             # write only items valid for at least this much 
 
 
 class FetchError(RuntimeError):
-    pass
+    def __init__(self, message: str, retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after      # the service's Retry-After, s (429, 503)
 
 
 def is_loopback(host: str | None) -> bool:
@@ -97,7 +99,12 @@ def fetch(req: Request) -> dict[str, Any]:
             detail = json.loads(detail)["error"]["message"]
         except (ValueError, KeyError, TypeError):
             pass
-        raise FetchError(f"HTTP {exc.code}: {detail}") from exc
+        retry_after = None
+        try:
+            retry_after = float(exc.headers.get("Retry-After", ""))
+        except (TypeError, ValueError, AttributeError):
+            pass
+        raise FetchError(f"HTTP {exc.code}: {detail}", retry_after) from exc
     except (urllib.error.URLError, OSError) as exc:
         raise FetchError(str(exc)) from exc
     try:

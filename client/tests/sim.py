@@ -26,6 +26,7 @@ class SimReceiver:
         self.out = b""
         self.inbuf = b""
         self.resets = 0
+        self.msss = 60000                        # ms since start-up, as NAV-STATUS reports it
         self.drop_acks_for = set(drop_acks_for)  # MGA msg IDs whose ACKs get "lost"
 
     def write(self, data: bytes) -> None:
@@ -47,7 +48,7 @@ class SimReceiver:
                         + b"".join(text(e, 30) for e in ext))
         elif (cls, msg_id) == (0x01, 0x03):
             self._reply(0x01, 0x03, struct.pack("<IBBBBII", 0, 3 if self.has_fix else 0,
-                                                1 if self.has_fix else 0, 0, 0, 30000, 60000))
+                                                1 if self.has_fix else 0, 0, 0, 30000, self.msss))
         elif (cls, msg_id) == (0x06, 0x8B):
             key = struct.unpack_from("<I", payload, 4)[0]
             self._reply(0x06, 0x8B, struct.pack("<BBHIB", 1, 0, 0, key, self.ackaiding))
@@ -58,6 +59,7 @@ class SimReceiver:
             self._reply(0x05, 0x01, bytes((0x06, 0x8A)))
         elif (cls, msg_id) == (0x06, 0x04):
             self.resets += 1
+            self.msss = 0
             self.knows_time = False
             self.has_fix = False
         elif cls == 0x13:
@@ -95,16 +97,42 @@ class SimTransport:
 
 class SimGpsd:
     """Enough of gpsd's JSON protocol for the client: VERSION, ?WATCH raw=2 (DEVICES,
-    WATCH, then the device's bytes verbatim), ?DEVICE hexdata (written to the device)."""
+    WATCH, then the device's bytes verbatim), ?WATCH json (TPV about every 0.1 s, mode 3
+    with a fix, 1 without), ?DEVICE hexdata (written to the device). Any number of
+    connections, one after another or at once, as gpsd; `stop()` drops them all."""
 
     def __init__(self, rx: SimReceiver, path="/dev/gnss0", max_line=4096):
         self.rx, self.path, self.max_line = rx, path, max_line
         self.server = socket.socket()
         self.server.bind(("127.0.0.1", 0))
-        self.server.listen(1)
+        self.server.listen(8)
         self.port = self.server.getsockname()[1]
         self.lines: list[str] = []
-        threading.Thread(target=self._serve, daemon=True).start()
+        self.connections = 0
+        self.stopped = False
+        self.conns: list[socket.socket] = []
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        while True:
+            try:
+                conn, _ = self.server.accept()
+            except OSError:
+                return
+            self.connections += 1
+            self.conns.append(conn)
+            threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
+
+    def stop(self):
+        """As gpsd going away: every connection closed, no new ones."""
+        self.stopped = True
+        self.server.close()
+        for c in self.conns:
+            try:
+                c.shutdown(socket.SHUT_RDWR)
+                c.close()
+            except OSError:
+                pass
 
     @staticmethod
     def _send(conn, data: bytes) -> None:
@@ -113,13 +141,15 @@ class SimGpsd:
         except OSError:
             pass                      # the client has gone: as gpsd, carry on
 
-    def _serve(self):
-        conn, _ = self.server.accept()
+    def _serve(self, conn):
         self._send(conn, b'{"class":"VERSION","release":"3.25","rev":"3.25","proto_major":3,"proto_minor":15}\r\n')
         buf = b""
         conn.settimeout(0.02)
         watching = False
-        while True:
+        tpv = False
+        next_tpv = 0.0
+        import time as _time
+        while not self.stopped:
             try:
                 chunk = conn.recv(65536)
                 if not chunk:
@@ -134,7 +164,11 @@ class SimGpsd:
                 text = line.decode()
                 self.lines.append(text)
                 if text.startswith("?WATCH="):
-                    watching = json.loads(text[7:]).get("enable", False)
+                    w = json.loads(text[7:])
+                    if w.get("json") and not w.get("raw"):
+                        tpv = w.get("enable", False)
+                        continue
+                    watching = w.get("enable", False)
                     self._send(conn, ('{"class":"DEVICES","devices":[{"class":"DEVICE","path":"%s",'
                                   '"driver":"u-blox"}]}\r\n' % self.path).encode())
                     self._send(conn, b'{"class":"WATCH","enable":true,"raw":2}\r\n')
@@ -145,6 +179,10 @@ class SimGpsd:
                     args = json.loads(text[8:])
                     self.rx.write(bytes.fromhex(args["hexdata"]))
                     self._send(conn, ('{"class":"DEVICE","path":"%s"}\r\n' % self.path).encode())
+            if tpv and _time.monotonic() >= next_tpv:
+                next_tpv = _time.monotonic() + 0.1
+                self._send(conn, ('{"class":"TPV","device":"%s","mode":%d}\r\n'
+                                  % (self.path, 3 if self.rx.has_fix else 1)).encode())
             if watching:
                 out = self.rx.take_output()
                 if out:

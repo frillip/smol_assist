@@ -6,6 +6,7 @@ same encoder the server uses (smol_assist.ubx_mga), and writes them to the
 receiver through gpsd or the device itself, paced by the receiver's MGA-ACK.
 
     smol-assist-inject     python -m smol_assist_client.inject
+    smol-assist-client-watch  python -m smol_assist_client.watch
     smol-assist-validate   python -m smol_assist_client.validate
 
 Standard library only: Python 3.11+ (tomllib), or 3.9+ with the tomli package.

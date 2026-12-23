@@ -1,0 +1,46 @@
+[Unit]
+Description=smol-assist: watch the receiver, assist it within seconds of losing its fix
+Documentation=https://github.com/frillip/smol_assist/blob/main/client/INSTALL.md
+# smol-assist.service: a service on this host (ignored where there is none).
+After=network-online.target gpsd.service chronyd.service smol-assist.service
+Wants=network-online.target
+# In place of the every-minute timer, not beside it: starting this stops the
+# timer. (smol-assist-client.service can still be started by hand.)
+Conflicts=smol-assist-client.timer
+
+[Service]
+Type=simple
+# The same configuration as the timer's runs (deploy/client.toml.example): root's
+# alone (0600), handed over as a private copy.
+LoadCredential=client.toml:/etc/smol-assist/client.toml
+WorkingDirectory=/opt/smol-assist/client
+# The same state as the timer's runs: fetched once per receiver start-up, again
+# when the set is due, 5 minutes after a failure (state.py).
+StateDirectory=smol-assist-client
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -m smol_assist_client.watch --config ${CREDENTIALS_DIRECTORY}/client.toml --state ${STATE_DIRECTORY}/state.json
+# gpsd or the device lost: the watcher retries by itself. Restart only if it
+# dies; not on exit 2 (the configuration is wrong: restarting cannot help).
+Restart=always
+RestartSec=10
+RestartPreventExitStatus=2
+# It logs when the fix comes and goes, and what each fetch did; checks that
+# fetch nothing log at debug, dropped here. LogLevelMax=debug in a drop-in
+# shows them.
+LogLevelMax=notice
+# Lines without a priority of their own (a Python traceback, "No module named
+# ...") are errors, not info, so LogLevelMax does not drop them.
+SyslogLevel=err
+DynamicUser=yes
+# Serial mode: the device is held open the whole time, so nothing else can use
+# it. The service's user must be able to open it; for a device owned by group
+# dialout (most USB and UART receivers):
+#SupplementaryGroups=dialout
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

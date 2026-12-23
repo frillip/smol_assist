@@ -243,8 +243,8 @@ Keep it on the loopback address. Plain http is only safe where nobody else is
 on the path, which is why the client refuses it to any other host; to serve
 other hosts, put the front end back (§6). Nothing needs a firewall rule:
 Gunicorn on 127.0.0.1 can't be reached from outside. The rate limit (12 an
-hour, `API.md`) sees every request as from one address, which one client on
-a 15-minute timer never comes near.
+hour, `API.md`) sees every request as from one address, which one client
+never comes near: it fetches about once per receiver start-up.
 
 ## Updating
 

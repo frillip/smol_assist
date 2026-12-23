@@ -5,7 +5,7 @@ Assistance for u-blox receivers on Linux hosts, from a smol-assist service
 servers and anything else with a receiver that can be cold.
 Installation, configuration and the unit: [INSTALL.md](INSTALL.md).
 
-Two tools, standard library only (Python 3.11+, or 3.9+ with tomli), using the
+Three tools, standard library only (Python 3.11+, or 3.9+ with tomli), using the
 service's MGA encoder (`service/smol_assist/ubx_mga.py`):
 
 - **`smol-assist-inject`** (`python3 -m smol_assist_client.inject`): a field
@@ -14,6 +14,12 @@ service's MGA encoder (`service/smol_assist/ubx_mga.py`):
   the receiver, each answered by its MGA-ACK: time (MGA-INI-TIME_UTC, with
   chrony's bound) and position (MGA-INI-POS_LLH) first, then the parameter
   sets and ephemerides. Without synchronised time nothing is sent.
+- **`smol-assist-client-watch`** (`python3 -m smol_assist_client.watch`):
+  the same check, run within seconds of the receiver losing its fix. It
+  watches gpsd's TPV reports (gpsd mode) or polls NAV-STATUS on the device
+  it holds open (serial mode), and once the fix has been gone 2 s, runs
+  `smol-assist-inject`'s check; while there is still no fix, again every
+  minute. In place of the every-minute timer.
 - **`smol-assist-validate`** (`python3 -m smol_assist_client.validate`): the
   `content=ubx` tester. Fetches `content=fields,ubx` and checks every frame
   the service made: framing, contents against the fields, byte for byte
@@ -21,7 +27,7 @@ service's MGA encoder (`service/smol_assist/ubx_mga.py`):
   decoding. `--inject` then writes the service's frames to a receiver, as a
   Smol Clock would.
 
-Both read `/etc/smol-assist/client.toml` ([deploy/client.toml.example](deploy/client.toml.example)
+All three read `/etc/smol-assist/client.toml` ([deploy/client.toml.example](deploy/client.toml.example)
 documents every key); command-line options override it for one run
 (`--help`). `--no-config` ignores the file.
 
@@ -76,6 +82,31 @@ full assistance about 7 to 11 s.
 arguments or configuration; 3 this host's time not trusted (nothing sent);
 4 the service, gpsd or the receiver unreachable. The unit's handling of each
 is in INSTALL.md.
+
+## Watched, or every minute
+
+A receiver reset at any time, not only at boot, wants assistance at once: an
+unaided ZED-F9T fixes in about 30 s, so help that comes a minute later is
+often too late. The watcher (`smol-assist-client-watch.service`) checks 2 s
+after the fix goes; the timer (`smol-assist-client.timer`) every minute.
+Both run the same check. Measured on a ZED-F9T through gpsd, with an
+earlier 5 s hold: the fix back within 16 s of a cold boot (70 frames
+accepted in 7.9 s; the fix likely came during them), against about 30 s
+unaided.
+
+With `--state FILE` the client
+remembers its fetches (times only) and fetches for a receiver without a fix
+when it started since it was last assisted (worked out from NAV-STATUS's time
+since start-up), when its set is due again, or 5 minutes after a failed
+fetch (`smol_assist_client/state.py`). So the service sees about one request
+per receiver start-up, and none while the receiver has a fix. Without
+`--state` (by hand) every run without a fix fetches.
+
+There is no setting to choose between them: the choice is which unit is
+enabled, and the watcher's unit stops the timer (`Conflicts=`). The timer
+leaves nothing running and, in serial mode, holds the device only for its
+check; the watcher costs one resident Python process (and, in serial mode,
+the device all the time) and answers in seconds.
 
 ## Tests
 

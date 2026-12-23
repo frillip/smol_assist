@@ -1,9 +1,15 @@
 [Unit]
-Description=smol-assist: check the receiver every 15 minutes, assist it if it has no fix
+Description=smol-assist: check the receiver every minute, assist it if it has no fix
 
 [Timer]
-OnBootSec=2min
-OnUnitInactiveSec=15min
+# Every minute, so a receiver that is reset (or cold-booted) is assisted within
+# about a minute, not only at boot. Most runs find a fix and stop after two
+# questions to the receiver; the client fetches only when the receiver started
+# since it was last assisted, or that set is due again (--state, in the unit).
+OnBootSec=20s
+OnUnitInactiveSec=1min
+# The default, 1min, lets systemd move each run by up to a minute.
+AccuracySec=1s
 
 [Install]
 WantedBy=timers.target
