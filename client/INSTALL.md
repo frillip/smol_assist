@@ -37,8 +37,7 @@ gpsd mode also needs gpsd, running, allowed to write to the receiver (not
 started with `-b`):
 
 ```bash
-sudo apt install gpsd gpsd-clients
-gpspipe -w -n 5            # the receiver's reports
+sudo apt install gpsd      # includes both gpsd and ubxtool on Ubuntu
 ubxtool -p MON-VER         # gpsd passes UBX both ways
 ```
 
