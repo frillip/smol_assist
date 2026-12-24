@@ -387,7 +387,7 @@ def test_redirects_not_followed():
     class Redirect(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(301)
-            self.send_header("Location", "http://192.0.2.1/smol_assist/api/v1/assist")
+            self.send_header("Location", "http://192.0.2.1/smol/assist/api/v1/assist")
             self.end_headers()
 
         def log_message(self, *a):

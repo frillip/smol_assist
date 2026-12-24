@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """smol-assist web service.
 
-    GET /smol_assist/api/v1/assist    ephemerides and parameters for a client (API.md)
-    GET /smol_assist/api/v1/health    the process answers
-    GET /smol_assist/api/v1/ready     the components and data are usable
-    GET /smol_assist/api/v1/dataset   files, store, sources, agreement, health
+    GET /smol/assist/api/v1/assist    ephemerides and parameters for a client (API.md)
+    GET /smol/assist/api/v1/health    the process answers
+    GET /smol/assist/api/v1/ready     the components and data are usable
+    GET /smol/assist/api/v1/dataset   files, store, sources, agreement, health
 
 The service reads two files the other services write: the fetcher's
 state.json and the ingest service's store.json. It holds no credentials and
@@ -36,7 +36,7 @@ from .store import STORE_FILE, Store
 
 logger = logging.getLogger("smol_assist.app")
 
-API_PREFIX = "/smol_assist/api/v1"
+API_PREFIX = "/smol/assist/api/v1"  # the old /smol_assist/api/v1/: the front end maps it here
 PROTOCOL_VERSION = 1
 
 FETCHER_STALE_AFTER = 15 * 60   # three missed timer runs

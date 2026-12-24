@@ -353,7 +353,7 @@ def test_new_snapshot_bypasses_the_response_cache(tmp_path, monkeypatch):
     write_snapshot(tmp_path, s.to_json({"generated": now, "status": {}}))
     monkeypatch.setattr(_time, "time", lambda: now + 5)
     client = create_app(str(tmp_path)).test_client()
-    url = "/smol_assist/api/v1/assist?content=fields&gnss=gal"
+    url = "/smol/assist/api/v1/assist?content=fields&gnss=gal"
     served = lambda: {(r["sv"], r["valid_from"]) for r in client.get(url).get_json()["gnss"]["gal"]["ephemeris"]}
     before = served()
     victim = s.serve("gal", now + 5, assist.MARGIN)[0]

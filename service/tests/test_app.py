@@ -15,7 +15,7 @@ from smol_assist.store import Store, write_snapshot
 
 from .helpers import FIXTURES, FakeClient, GPS_FIXTURE, STATION_FIXTURE, gz, make_config
 
-API = "/smol_assist/api/v1"
+API = "/smol/assist/api/v1"
 PART = FIXTURES / "BRDC00IGS_R_20263530000_01D_MN_part.rnx"
 
 

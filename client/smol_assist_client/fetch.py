@@ -12,7 +12,7 @@ from typing import Any
 
 from . import CLIENT_VERSION
 
-API_PATH = "/smol_assist/api/v1/assist"
+API_PATH = "/smol/assist/api/v1/assist"
 MAX_CLOCK_DIFFERENCE = 600      # discard a response whose `generated` is further than this from our UTC
 MIN_REMAINING = 600             # write only items valid for at least this much longer
 

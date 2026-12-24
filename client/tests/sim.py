@@ -190,7 +190,7 @@ class SimGpsd:
 
 
 class SimService:
-    """/smol_assist/api/v1/assist answered by the service's own builder over a store."""
+    """/smol/assist/api/v1/assist answered by the service's own builder over a store."""
 
     def __init__(self, store, now_fn):
         from smol_assist import assist

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **The path is now `/smol/assist/api/v1/`** (was `/smol_assist/api/v1/`),
+  as smol_tzinfo's `/smol/tzinfo/api/v1/`: `/smol/` is the root for every
+  service. The client asks the new path. The Apache and nginx examples map
+  the old one onto the same service, for clients that store their path (the
+  Smol Clocks); not a redirect, which they do not follow. Their access-log
+  lines now match smol_tzinfo's (`smol_noquery`), so one copy serves both.
+
+Upgrading: replace the front end's lines with the example's as you restart
+the updated service (the old path then maps onto the new prefix, so both
+answer); keep the old path's lines while any client uses it. On one host
+with no front end, update the service and the client together.
+
 ## 1.1.0 (2026-12-23)
 
 Client:

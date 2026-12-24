@@ -158,26 +158,25 @@ Apache: add `deploy/apache/smol-assist.conf` inside the site's
 `<VirtualHost *:443>`, then `sudo apachectl configtest
 && sudo systemctl reload apache2`. nginx: `deploy/nginx/smol-assist.conf`.
 
-The front end's access log records each request line, query string
-included, so a client's position would be kept beside its address there.
-To leave the query out for this path (Apache, in the same virtual host):
-
-```apache
-SetEnvIf Request_URI "^/smol_assist/" smol_assist
-LogFormat "%h %l %u %t \"%m %U %H\" %>s %b" smol_assist_noquery
-CustomLog ${APACHE_LOG_DIR}/access.log combined env=!smol_assist
-CustomLog ${APACHE_LOG_DIR}/access.log smol_assist_noquery env=smol_assist
-```
-
-Replace the virtual host's existing `CustomLog` line with the two above, and
-keep its file name. nginx: a `log_format` with `$uri` in place of
-`$request`, used in the `location` for `/smol_assist/`. Any other service on
-the site whose requests carry positions deserves the same.
+- **Two paths, one service.** The service answers at `/smol/assist/api/v1/`.
+  Until 1.1.0 it was `/smol_assist/api/v1/`, and clients that store their
+  path (the Smol Clocks) keep asking that one. Both examples map it onto the
+  same socket and the new prefix; not a redirect, which those clients do not
+  follow. A new deployment with no such clients can leave the old lines out.
+- **The access log without the query string.** The front end's log would
+  otherwise record each request's query, and with it the client's rounded
+  position beside its address. The Apache example replaces the virtual
+  host's own `CustomLog` line (keep its file name) with one that leaves the
+  query out for `/smol/` and `/smol_assist/`; nginx's uses a `log_format`
+  with `$uri` in place of `$request`. smol_tzinfo's Apache example has the
+  same lines: on one site, keep one copy. Any other service on the site
+  whose requests carry positions deserves the same.
 
 ```bash
-curl -s https://assist.example.org/smol_assist/api/v1/ready
-curl -s https://assist.example.org/smol_assist/api/v1/dataset
-curl -s 'https://assist.example.org/smol_assist/api/v1/assist?content=fields&gnss=gps&lat=51.2&lon=-1.8'
+curl -s https://assist.example.org/smol/assist/api/v1/ready
+curl -s https://assist.example.org/smol/assist/api/v1/dataset
+curl -s 'https://assist.example.org/smol/assist/api/v1/assist?content=fields&gnss=gps&lat=51.2&lon=-1.8'
+curl -s https://assist.example.org/smol_assist/api/v1/ready    # the old path, the same answer
 ```
 
 ## 7. On one host
@@ -195,6 +194,10 @@ changes from the steps above:
 - **One folder of configuration.** `/etc/smol-assist/` holds
   `smol-assist.toml` (the service's secrets) and `client.toml` (the client's
   position), each readable by its own account alone.
+- **Service and client updated together.** With no front end, nothing maps
+  the path before 1.2 (`/smol_assist/api/v1/`) onto the new one: a client
+  from 1.1.0 or earlier gets 404 from a newer service, so update both at
+  once.
 
 Install the unit as in §6, then the drop-in
 (`deploy/systemd/smol-assist-local.conf`). It binds Gunicorn to
@@ -209,8 +212,8 @@ sudo install -m 0644 deploy/systemd/smol-assist-local.conf /etc/systemd/system/s
 sudo systemctl daemon-reload
 sudo systemctl restart smol-assist.service
 systemctl cat smol-assist.service | grep -- --bind      # 127.0.0.1:8000
-curl -s http://127.0.0.1:8000/smol_assist/api/v1/ready
-curl -s 'http://127.0.0.1:8000/smol_assist/api/v1/assist?content=fields&gnss=gps' | head -c 300; echo
+curl -s http://127.0.0.1:8000/smol/assist/api/v1/ready
+curl -s 'http://127.0.0.1:8000/smol/assist/api/v1/assist?content=fields&gnss=gps' | head -c 300; echo
 ```
 
 Port 8000 is only an example; any free port will do, in both places. For
