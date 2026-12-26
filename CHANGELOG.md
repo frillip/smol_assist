@@ -8,6 +8,15 @@
   the old one onto the same service, for clients that store their path (the
   Smol Clocks); not a redirect, which they do not follow. Their access-log
   lines now match smol_tzinfo's (`smol_noquery`), so one copy serves both.
+- **`client_c/`:** the portable C core of a `content=ubx` client (the
+  streaming JSON reader, the frame store and the plan), moved here from the
+  Smol Clock's ESP32 code. Its own receiver-family rules
+  (`assist_family_rules`: an F9 now takes BeiDou above 37) and its own
+  held-satellite set (`AssistHeld`), so nothing in it is clock-specific.
+- **The contract test** (`service/tests/test_client_c.py`): responses
+  rendered by the service read by `client_c` on every test run.
+- API.md, *Compatibility*: the reader's limits as they now behave (past
+  them it carries on), and the contract test.
 
 Upgrading: replace the front end's lines with the example's as you restart
 the updated service (the old path then maps onto the new prefix, so both

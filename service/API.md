@@ -143,14 +143,21 @@ What existing clients depend on, and what must not change without a version
   `gnss.<constellation>.<utc|time_offset|iono>`, each one JSON object holding
   `valid_from`, `valid_until`, `ubx` and, for an ephemeris, `sv`. Key order
   carries no meaning, and no client reads it.
-- The clock's reader limits: keys up to 23 characters, nesting up to 8
-  levels, strings up to 159 characters (base64 of the longest MGA frame is
-  128). A longer string is skipped, a longer key or deeper nesting fails the
-  response. The first new key past 23 characters would break every clock in
-  the field.
-- The clock keeps at most 160 records of one response (those its receiver
+- The C reader's limits (`client_c/`, which the clocks run): keys up to 23
+  characters, nesting up to 8 levels, strings up to 159 characters (base64
+  of the longest MGA frame is 128). Past them it carries on without what is
+  there: a longer key matches nothing (what is under it is not read), a
+  deeper container is skipped whole, a longer string is ignored. So a record
+  must keep its keys, depth and frame within the limits; anything new may
+  exceed them only where no client needs it. Clocks built before 2026-12-24
+  (smol_clock before `a93aef3`) fail the whole response on a longer key or
+  deeper nesting.
+- The reader keeps at most 160 records of one response (those its receiver
   cannot take are not counted): about 125 for an M9 without a position
   today (estimated).
+- Checked on every change: `service/tests/test_client_c.py` renders
+  responses with this service and reads them with `client_c/` built on the
+  host (the contract test).
 
 ### Privacy
 

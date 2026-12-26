@@ -1,0 +1,433 @@
+{
+  "data": {
+    "ephemeris": [
+      "ntrip BCEP00BKG0",
+      "ntrip BCEP00CAS0",
+      "rinex"
+    ],
+    "parameters": [
+      "bds iono: rinex",
+      "gal time_offset: rinex",
+      "gal utc: rinex",
+      "glo time_offset: ntrip BCEP00BKG0",
+      "gps iono: rinex",
+      "gps utc: rinex"
+    ]
+  },
+  "expires": 1797957679,
+  "generated": 1797954079,
+  "gnss": {
+    "bds": {
+      "ephemeris": [
+        {
+          "sv": 2,
+          "ubx": "tWITA1gAAQACAAABAADZAAAAd/T//75uAADZAQABvm4AAJQ468o9yCMAMplLddVhLwvuENhX7UyHDZGp//9S1C0EK/QAAOqCAACwh///XN8AAOkBAACw////AAAAAKZ7",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 6,
+          "ubx": "tWITA1gAAQAGAAABAADeBwAAUIoqAL5uAAAXAAABvm4AAO9F6cqlUX4BxU+Jp9EFtfp5kHt0mNZw2kPp//+N/esplqr+//YwAADrFQAABcT+/8X///+XAQAAAAAAAO/I",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 9,
+          "ubx": "tWITA1gAAQAJAAABAABzkP//D2oHAL5uAACY/wABvm4AAKQ87crcNkcDfZgEpWoFX/qxWZplbtvD2gnp//87CwMr7aP+/80tAAA+GgAA07r+/5MAAABcAQAAAAAAAA/8",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 12,
+          "ubx": "tWITA1gAAQAMAAABAACf6P//mrlHAL5uAAAIAAABvm4AAFNJFaUwXB4Asd/bvx8ihADH07daVR/Q6Bi6//8r0scnBan//xJWAAB8KAAAUcv//+7+//9iAAAAAAAAAJsg",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 19,
+          "ubx": "tWITA1gAAQATAAABAAAN8f//lo+D/75uAABdAAABvm4AAHkqFaVjJ24Ayei+4KkfbQEpWvQo8AV86ZC6///CBHIoAab//xtYAAD3KAAAAsn//9j///8k////AAAAAE0b",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 20,
+          "ubx": "tWITA1gAAQAUAAABAACo/v///raN/75uAAB3AAABvm4AAMo4FaU/yVIADB/a+OoekAH7zeYtT46C6RG7///43HEooKz//1JaAADwJwAAJM7//zoAAABlAAAAAAAAANqz",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 22,
+          "ubx": "tWITA1gAAQAWAAABAAC++f//egA7AL5uAACGAAABvm4AAHY2FaX0r0MAbiLfFQ8eMgFWT1LTwnyG6Sq7///Uk2oooab//9xPAABoLQAAJsn//wIAAAANAAAAAAAAAFMy",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 23,
+          "ubx": "tWITA1gAAQAXAAABAABJ6v//gyvA/75uAADcAAABvm4AAIoUFaUpVyoA3yiiIdkzdvzzy3L0x9cXPqOy///r0m4mX/z//10qAAAzPgAApv3//6P///+T////AAAAAIEm",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 24,
+          "ubx": "tWITA1gAAQAYAAABAADdJwAAokWF/75uAAApAAABvm4AAD8eFaUDg4MAUxXxKjI1dv0Myusr5tgVPlWy//9twW4mqPz//9MnAABaQAAAp/3//6f///9nAAAAAAAAAJ3Q",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 25,
+          "ubx": "tWITA1gAAQAZAAABAACg2v//PSdbAL5uAAAEAAABvm4AAF4vFaWv6GQApwumJn40Hv2kh8QMD+YtPeix//+v038mNfz//70oAABxPwAA1/z//6UAAADM////AAAAAMXJ",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 26,
+          "ubx": "tWITA1gAAQAaAAABAACB5///Qyye/75uAADO/wABvm4AACEeFaWtxJYAM7maJlg0y/2xOHdNupY0PWWz//82U4Amhv7//3soAADSPwAANf///7j///+v////AAAAAJ4V",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 31,
+          "ubx": "tWITA1gAAQAfAAABAABk1///Fh1TAL5uAADy/wABvm4AAHZqFaVVGGkAgHwbI1sr8AG2+Oj9KfF5kQCz//+fUj4mr1kAAKktAACfOwAAZDYAAN3///87AAAAAAAAAN39",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 32,
+          "ubx": "tWITA1gAAQAgAAABAAD/+///PGKK/75uAACu/wABvm4AABYrFaUNVEMA4N7K4H8fGgGHQN5oBqYs6Qu7//8PumUoALL//41SAAA8KwAA1dH//xIAAADf////AAAAAOX0",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 34,
+          "ubx": "tWITA1gAAQAiAAABAADq9///cot7AL5uAADC/wABvm4AAO5YFaVp+UsAaxSyI3IsYwEIHgje5uaakQCz//9qqlkm0E4AAFMvAACjOgAA0y8AAPP///8JAAAAAAAAAMWk",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 35,
+          "ubx": "tWITA1gAAQAjAAABAABttf//4I6k/75uAADl/wABvm4AADAEFaWMBnYAaVlAHmAqcQFlGwgjpuuakYuz///ndVomglwAAJcsAABPPQAAFDgAAIH///9R////AAAAANfE",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        },
+        {
+          "sv": 38,
+          "ubx": "tWITA1gAAQAmAAABAADfAgAAIPQTAL5uAADf/wABvm4AANhbFaWLrkwAdCDmIDsr1QA/raW9Yh9ykVSz///wbzkmP0sAACcrAADRPQAAai0AAAoAAADl////AAAAAB6A",
+          "valid_from": 1797947996,
+          "valid_until": 1797962396
+        }
+      ],
+      "iono": {
+        "ubx": "tWITAxAABgAAABb2/gk6C+MXAAAAAH7u",
+        "valid_from": 1797953423,
+        "valid_until": 1798039823
+      }
+    },
+    "gal": {
+      "ephemeris": [
+        {
+          "sv": 3,
+          "ubx": "tWITAkwAAQADAAAA0h2MptAhUfwyANboBKphoDkFQ6KSJ2a56SbGx///PQhp+Fwa9Qha9vj/7//iDoLj8P92////AGviDgUAAAAAAAAAAAAAAF0W",
+          "valid_from": 1797953382,
+          "valid_until": 1797967782
+        },
+        {
+          "sv": 5,
+          "ubx": "tWITAkwAAQAFAH0AVB2qSKVLg4kPANDtBKqa0TkFLcOSJ0Lc9hYdyP//SAjP93QZoQox9QcA5f/ODqh2FgCxAAAAAGvODgYAAAAAAAAAAAAAAImm",
+          "valid_from": 1797952182,
+          "valid_until": 1797966582
+        },
+        {
+          "sv": 8,
+          "ubx": "tWITAkwAAQAIAH0A6BxVxEQDcpwpAMXxBKpNQGIFmUfOJy5IDh+yyP//9Qi/93gbYgg79tH/BQDODqYUtv8I/v//AGvODuT/AAAAAAAAAAAAAPmC",
+          "valid_from": 1797952182,
+          "valid_until": 1797966582
+        },
+        {
+          "sv": 9,
+          "ubx": "tWITAkwAAQAJAHwA6xwiqA5ofL0rAGPxBKqR4WIFPI3OJ4jicxcByf//FAhD9/wZsQq09BMA8P/EDvNhQQBCFgAAA2vEDgEAAAABAAEAAAAAALn6",
+          "valid_from": 1797951582,
+          "valid_until": 1797965982
+        },
+        {
+          "sv": 10,
+          "ubx": "tWITAkwAAQAKAAAAhx/5SkA0loUUAL7VBKrCCGKw9BiVKBxTKrlSvv//CAErB9j2MTh7Cez/LADiDu77Iv9B////AGviDvr/AAAAAAAAAAAAANey",
+          "valid_from": 1797953382,
+          "valid_until": 1797967782
+        },
+        {
+          "sv": 11,
+          "ubx": "tWITAkwAAQALAHwA3h/32STMXhYjAH/RBKo+RG6wRbZ2KCyYhwYHv///xAA+BzL4cDacCSQAGQDEDstYBQZv/P///mvEDrn/AAAAAAAAAAAAAKCi",
+          "valid_from": 1797951582,
+          "valid_until": 1797965982
+        },
+        {
+          "sv": 12,
+          "ubx": "tWITAkwAAQAMAAAAeh/pR/QHs/o0AMHXBKpYQG6wmNV2KIFJY/TUvf//YQHlB+D1XDlVCuf/HQDiDpQo4/+E/v//AGviDsj/AAAAAAAAAAAAABRL",
+          "valid_from": 1797953382,
+          "valid_until": 1797967782
+        },
+        {
+          "sv": 16,
+          "ubx": "tWITAkwAAQAQAAAAqiOAnYu82SchAAHrBKqH88RaobgyJ5a2FXV2xf//AfYSATEWNw7TAOv//f/iDr356v9K////AGviDvD/AAAAAAAAAAAAACbQ",
+          "valid_from": 1797953382,
+          "valid_until": 1797967782
+        },
+        {
+          "sv": 18,
+          "ubx": "tWITAkwAAQASAAAAUj94c+yzDqQsV57USqVhWft9sNGhIn9ckoTlsP//ZQHqCD0V+RHTD1/9/vbiDhLdrAOWCwAAAGviDu//AAABAAEAAAAAAH/9",
+          "valid_from": 1797953382,
+          "valid_until": 1797960582
+        },
+        {
+          "sv": 23,
+          "ubx": "tWITAkwAAQAXAAAAmyLX+EMvKXYoAIrqBKp/O8ZaQoEyJw5BT0N8xv//aPWpAiIWBQ7XA+r/2v/iDlDf7/+Z////AGviDgUAAAAAAAAAAAAAAGmG",
+          "valid_from": 1797953382,
+          "valid_until": 1797967782
+        },
+        {
+          "sv": 25,
+          "ubx": "tWITAkwAAQAZAH0AzyPmlOb7JPUgADTeBKpnO+Va4lweJ+KwBBI1xf//WfbHAGQVow6bAPL/BwDODlJ3BQD5////AGvODgUAAAAAAAAAAAAAAAEZ",
+          "valid_from": 1797952182,
+          "valid_until": 1797966582
+        },
+        {
+          "sv": 26,
+          "ubx": "tWITAkwAAQAaAHwADyB0IOpoGRA4AFPVBKrEWUuwXdhQKFQ8/8r0vf//twAEBnb1PTqPB83/zf/EDm4UhgD0AgAAAGvEDuH/AAAAAAAAAAAAAM/+",
+          "valid_from": 1797951582,
+          "valid_until": 1797965982
+        },
+        {
+          "sv": 31,
+          "ubx": "tWITAkwAAQAfAHkAhyN9gIM2JswbAD/iBKpJfuRaQBMeJ2Iz2Aqfxf//tfWFAXEW2Q3LAd//+/+mDnfmy/8k////AGumDg4AAAAAAAAAAAAAABYk",
+          "valid_from": 1797949782,
+          "valid_until": 1797964182
+        },
+        {
+          "sv": 32,
+          "ubx": "tWITAkwAAQAgAHwAnSFmdX7cWKIMALjdBKr6a9wFudC/JjJDL1I/xv//xAgB+T4aFwi899z/7v/EDnRc9v9T////AGvEDvn/AAAAAAAAAAAAALsI",
+          "valid_from": 1797951582,
+          "valid_until": 1797965982
+        },
+        {
+          "sv": 33,
+          "ubx": "tWITAkwAAQAhAAAAzB7jk4xbkSQyAObdBKrbYXaw8UOXKIRb28Govv//TwHGBnX1YDqWCLj/EwDiDiPr8f9K////AGviDuT/AAAAAAAAAAAAAFH/",
+          "valid_from": 1797953382,
+          "valid_until": 1797967782
+        }
+      ],
+      "time_offset": {
+        "ubx": "tWITAgwAAwAAALcAHwBIEgAAVOI=",
+        "valid_from": 1797724782,
+        "valid_until": 1798243182
+      },
+      "utc": {
+        "ubx": "tWITAhQABQAAAAMAAAD/////EjCSiQcSAACjYw==",
+        "valid_from": 1797638382,
+        "valid_until": 1798156782
+      }
+    },
+    "glo": {
+      "ephemeris": [
+        {
+          "sv": 1,
+          "ubx": "tWITBjAAAQABAAIAAQH/W0L/wygE/r1wSgLwfAQACkvX/7wP3v8BAP1LAAAAA4UaAAAAAAAAfuc=",
+          "valid_from": 1797952500,
+          "valid_until": 1797956100
+        },
+        {
+          "sv": 2,
+          "ubx": "tWITBjAAAQACAAIAAfyP36b+ChNYAO3pygJVPAkA6OrO/6ZqCgAABf9LAAAABjjS//8AAAAAJB8=",
+          "valid_from": 1797952500,
+          "valid_until": 1797956100
+        },
+        {
+          "sv": 3,
+          "ubx": "tWITBjAAAQADAAMAAQVo0eX++D1+AqfghAELPAcAX7bl/1F+MAD/BwNLAQAACKd6//8AAAAA9Yg=",
+          "valid_from": 1797952500,
+          "valid_until": 1797956100
+        },
+        {
+          "sv": 9,
+          "ubx": "tWITBjAAAQAJAAQAAf7j1HACvPWvALQrzQH0shoABDwSACSv1P/9Af9LAgAA/Cjo+f8AAAAAkoI=",
+          "valid_from": 1797952500,
+          "valid_until": 1797956100
+        },
+        {
+          "sv": 10,
+          "ubx": "tWITBjAAAQAKAAEAAfl8OBgBwC4v/7pVzALRfycAugofAFmQ+f//Af1L//8ABbm///8AAAAAEU4=",
+          "valid_from": 1797952500,
+          "valid_until": 1797956100
+        },
+        {
+          "sv": 11,
+          "ubx": "tWITBjAAAQALAAEAAQCigyX/Wrj4/dpvNAL40B0ABgQaAF5zIwABAP1LAQAAA3YAAAAAAAAA5vk=",
+          "valid_from": 1797952500,
+          "valid_until": 1797956100
+        },
+        {
+          "sv": 16,
+          "ubx": "tWITBjAAAQAQAAMAAf8VQlMCY4cMApIluv/h3/3/HNP6/wgIx//9AAJLAAAABBcE//8AAAAAUh0=",
+          "valid_from": 1797952500,
+          "valid_until": 1797956100
+        },
+        {
+          "sv": 18,
+          "ubx": "tWITBjAAAQASAAIAAf1zn1f/sauIAaTioQIvFNT/DEERAJsF6///BwFLAgAABhEm+/8AAAAAW0I=",
+          "valid_from": 1797952500,
+          "valid_until": 1797956100
+        },
+        {
+          "sv": 19,
+          "ubx": "tWITBjAAAQATAAQAAQNz/KcBdVq3AIQPigIUxtT/KVgOALIPGAD9A/9LAgAAAsCv/v8AAAAA8Dk=",
+          "valid_from": 1797952500,
+          "valid_until": 1797956100
+        },
+        {
+          "sv": 20,
+          "ubx": "tWITBjAAAQAUAAUAAQJQG+4CVE9u/8aJ4QADUPD//OQCAERENgD+/v5LAQAAAvAB/P8AAAAAFw4=",
+          "valid_from": 1797952500,
+          "valid_until": 1797956100
+        },
+        {
+          "sv": 21,
+          "ubx": "tWITBjAAAQAVAAMAAQRNiaACWE+W/rDTGf9ZGg4AJJT3/4NdNgAA+/5L/P8AAXcgBgAAAAAA13Q=",
+          "valid_from": 1797952500,
+          "valid_until": 1797956100
+        },
+        {
+          "sv": 26,
+          "ubx": "tWITBjAAAQAaAAIEAfqKYiP/K4oj/mb8VwLlbgMANQjW/5bx3/8BAP1LAQAADva+/P8AAAAA2Do=",
+          "valid_from": 1797952500,
+          "valid_until": 1797956100
+        }
+      ],
+      "time_offset": {
+        "ubx": "tWITBhQAAwA/BAAAAAAUAAAAAAAAAAAAAACH6A==",
+        "valid_from": 1797886800,
+        "valid_until": 1798059600
+      }
+    },
+    "gps": {
+      "ephemeris": [
+        {
+          "sv": 4,
+          "ubx": "tWITAEQAAQAEAAAAAPZSAkA4AAD6/94QAgB59rsqUj/M1XX3HxhZ1x4CgRoNoUA4LQDwSVT91P8nFCZUtCedXRuLqK3///kFAABMVQ==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        },
+        {
+          "sv": 5,
+          "ubx": "tWITAEQAAQAFAAAAAOlVAEA4AAD//yMx+P/r7F8rYCxG7pjvJgVoxpcCYvMMoUA43/8InVTPLQDwKmsQCSgLTS09kab//+79AADrPg==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        },
+        {
+          "sv": 8,
+          "ubx": "tWITAEQAAQAIAAAAAAoXAEA4AACP/8ETCACvDUQy/HNS3goM5RRDfGgGb9YMoUA4mgD93nF5UgA2FkOhTiZGDa0X9qf//9P7AACvNg==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        },
+        {
+          "sv": 9,
+          "ubx": "tWITAEQAAQAJAAAAAAFPAEA4AACN/9ocEwCD9Mwrskpz92f1OxgAG+oBnPgMoUA41/80GaL60P/sE+oKeiejxBdWfaz//4wFAACu+w==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        },
+        {
+          "sv": 16,
+          "ubx": "tWITAEQAAQAQAAAAAOohAEA4AAA1AMyxDAAo/7k11V2zB+L/0BEbKAcIuDcOoUA4sP8eqJtUeQC6GiFg/SbPCHgnG6b//4P3AADYww==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        },
+        {
+          "sv": 18,
+          "ubx": "tWITAEQAAQASAAAAAO6AAUA4AABLAP0I+v+eDY8vnS6ujpoLz/+In2YD1d8NoUA4x/+e5S2n3P9dMDZifCe3vkOOPqX//6MCAABzsQ==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        },
+        {
+          "sv": 21,
+          "ubx": "tWITAEQAAQAVAAAAAOtMAkA4AACL/wfBCACy668uOJg5S3TuqgZNWp0ACIcNoUA4AAAs+dHRDQD4J6oAWidUZn/yEqb//3L9AAC/OQ==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        },
+        {
+          "sv": 23,
+          "ubx": "tWITAEQAAQAXAAAAAO1LAkA4AAAbAFJ/FwAQ7dsoCwV3XLPv7gSy4JQDiuwMoUA40v8n1XTQ7//FK8DNXSikGauTJKn//6P9AADGUQ==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        },
+        {
+          "sv": 25,
+          "ubx": "tWITAEQAAQAZAAAAAAwfAEA4AADe/xWzCwDe/sU3Tr+iVnH+sRDd0DIG6uENoUA4y/8j0flPXP8nG8uVjiaQm/Mo36j//134AAB+Cg==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        },
+        {
+          "sv": 26,
+          "ubx": "tWITAEQAAQAaAAAAAA4PAEA4AAAPALQ28/++/Wg/uA22K6r+9g4hGR0GOC0NoUA4wP+oT7ZMPQBrHPmBxSXABZcf6aH//8/3AAA3fQ==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        },
+        {
+          "sv": 27,
+          "ubx": "tWITAEQAAQAbAAAAAAVvAEA4AAD//08AAAC6DoExgp0e5hINsBVBI6UH53gNoUA4FgD3+tl6mADHFVGxrSYjb0MlKqf//zj8AABiCQ==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        },
+        {
+          "sv": 28,
+          "ubx": "tWITAEQAAQAcAAAAAOyuAa84AABcAL9h9f+UAQ028IXCjoQBOg5nSkIA9LgNoa849P+qxGEl8v9hH6X7Myc/2nP7Jqn//+oFAACZew==",
+          "valid_from": 1797949758,
+          "valid_until": 1797964158
+        },
+        {
+          "sv": 29,
+          "ubx": "tWITAEQAAQAdAAAAAOs5AEA4AAA8ALoB+v8VE9UsDBMZ22IQ3haQUNsBDgENoUA46v9RHZp+zf/vFLgkDSfp+Ep1KKv//5X9AADliQ==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        },
+        {
+          "sv": 31,
+          "ubx": "tWITAEQAAQAfAAAAAOQ5AEA4AAAdACvt/P9DAag4k2UXQucA3Q24MLUFuGsNoUA4U/9TklUnvv+jH2BA6CYsygQrtKb//04FAAAdBQ==",
+          "valid_from": 1797947982,
+          "valid_until": 1797962382
+        }
+      ],
+      "iono": {
+        "ubx": "tWITABAABgAAAAn+/wIu+P4NAAAAAGLH",
+        "valid_from": 1797878286,
+        "valid_until": 1798396686
+      },
+      "utc": {
+        "ubx": "tWITABQABQAAAP/////2////EmOSiQcSAADExA==",
+        "valid_from": 1797878286,
+        "valid_until": 1798396686
+      }
+    },
+    "navic": {
+      "ephemeris": []
+    },
+    "qzss": {
+      "ephemeris": [
+        {
+          "sv": 3,
+          "ubx": "tWITBUQAAQADAAABAf8dA0A4AAD//w////8AgLzc+ojXmpLQR7yDS54mVN/oykA43epG15CzVvn/fy3saxyG79++jgQAAP8fAAC4nQ==",
+          "valid_from": 1797951582,
+          "valid_until": 1797958782
+        }
+      ]
+    },
+    "sbas": {
+      "ephemeris": []
+    }
+  },
+  "location": {
+    "lat": 51.2,
+    "lon": -1.8,
+    "radius_m": 6562
+  },
+  "mask_deg": -5,
+  "refresh_after": 1797955500,
+  "version": 1
+}
