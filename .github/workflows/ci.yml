@@ -1,0 +1,80 @@
+# Every push and pull request, on GitHub's own runners: the service's tests
+# (the contract test with client_c among them), the Linux client's, and
+# client_c's on its own with two compilers and for a 32-bit Arm target.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.14"]   # tomllib: 3.11 and later
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Requirements
+        run: python -m pip install -r service/requirements-test.txt
+      - name: Tests
+        working-directory: service
+        run: python -W error::SyntaxWarning -m pytest -q -rs
+
+  client:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.11", "3.14"]    # 3.9 and 3.10 need tomli
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Requirements
+        run: |
+          python -m pip install "pytest>=8"
+          python -c "import tomllib" 2>/dev/null || python -m pip install tomli
+      - name: Tests
+        working-directory: client
+        run: python -W error::SyntaxWarning -m pytest -q -rs
+
+  client_c:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: gcc, with the address and undefined-behaviour sanitisers
+        working-directory: client_c/tests
+        run: >
+          make CC=gcc CFLAGS="-std=c99 -O1 -g -Wall -Wextra -Wpedantic -Werror
+          -fsanitize=address,undefined -fno-omit-frame-pointer"
+      - name: clang
+        working-directory: client_c/tests
+        run: |
+          make clean
+          make CC=clang CFLAGS="-std=c99 -O1 -g -Wall -Wextra -Wpedantic -Werror"
+      - name: Cortex-M4 (32-bit), compiled and sized
+        working-directory: client_c
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc-arm-none-eabi
+          for f in assist_json assist_store assist_plan; do
+            arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -Os -std=c99 -Wall -Wextra -Wpedantic -Werror \
+              -c "$f.c" -o "$RUNNER_TEMP/$f.o"
+          done
+          arm-none-eabi-size "$RUNNER_TEMP"/assist_*.o

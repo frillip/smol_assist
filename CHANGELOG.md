@@ -17,6 +17,11 @@
   rendered by the service read by `client_c` on every test run.
 - API.md, *Compatibility*: the reader's limits as they now behave (past
   them it carries on), and the contract test.
+- **CI** (`.github/workflows/ci.yml`), on every push and pull request: the
+  service's tests on Python 3.11, 3.12 and 3.14 (the contract test among
+  them), the Linux client's on 3.9 (with tomli), 3.11 and 3.14, and
+  client_c's unit tests with gcc (sanitisers) and clang, plus a Cortex-M4
+  compile with its size.
 
 Upgrading: replace the front end's lines with the example's as you restart
 the updated service (the old path then maps onto the new prefix, so both
