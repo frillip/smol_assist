@@ -1,5 +1,5 @@
 [Unit]
-Description=smol-assist ingest (NTRIP and RINEX into the store)
+Description=SmolAssist ingest (NTRIP and RINEX into the store)
 Wants=network-online.target
 After=network-online.target
 

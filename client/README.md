@@ -1,6 +1,6 @@
-# smol-assist reference Linux client
+# SmolAssist reference Linux client
 
-Assistance for u-blox receivers on Linux hosts, from a smol-assist service
+Assistance for u-blox receivers on Linux hosts, from a SmolAssist service
 (`../service`: run your own, on another host or the same one): GNSS timing
 servers and anything else with a receiver that can be cold.
 Installation, configuration and the unit: [INSTALL.md](INSTALL.md).

@@ -203,7 +203,7 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("privacy")
     g.add_argument("--precision", help="decimals of the position sent to the service, 0-6, or 'none' (default 1)")
     g = p.add_argument_group("service")
-    g.add_argument("--server", help="the smol-assist service, e.g. https://assist.example.org (required)")
+    g.add_argument("--server", help="the SmolAssist service, e.g. https://assist.example.org (required)")
     g.add_argument("--plain-http", action="store_true", help="allow http:// to a service on this host")
     g.add_argument("--gnss", help="constellations, e.g. gps,gal,bds (default: all the receiver takes)")
     g = p.add_argument_group("pacing")

@@ -1,4 +1,4 @@
-"""smol-assist reference Linux client.
+"""SmolAssist reference Linux client.
 
 A field client: it asks the service for the broadcast integers
 (content=fields), builds the receiver's assistance frames itself with the

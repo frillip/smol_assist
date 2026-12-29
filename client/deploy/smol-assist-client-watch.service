@@ -1,5 +1,5 @@
 [Unit]
-Description=smol-assist: watch the receiver, assist it within seconds of losing its fix
+Description=SmolAssist: watch the receiver, assist it within seconds of losing its fix
 Documentation=https://github.com/frillip/smol_assist/blob/main/client/INSTALL.md
 # smol-assist.service: a service on this host (ignored where there is none).
 After=network-online.target gpsd.service chronyd.service smol-assist.service

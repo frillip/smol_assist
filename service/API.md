@@ -1,4 +1,4 @@
-# smol-assist API, version 1
+# SmolAssist API, version 1
 
 Base path: `/smol/assist/api/v1/` (until 1.1.0 `/smol_assist/api/v1/`, which
 a deployment keeps answering for clients that store their path, such as the

@@ -1,4 +1,4 @@
-# smol-assist client configuration: /etc/smol-assist/client.toml
+# SmolAssist client configuration: /etc/smol-assist/client.toml
 #
 # Read by smol-assist-inject and smol-assist-validate (the systemd unit hands it over as a credential,
 # so only root reads the file itself). Owner root, mode 0600: it holds this
@@ -56,7 +56,7 @@ accuracy_m = 50               # default 100
 precision = 1
 
 [service]
-# The smol-assist service to ask: required, there is no default. Anyone can
+# The SmolAssist service to ask: required, there is no default. Anyone can
 # run one (service/INSTALL.md in the repository), on another host or this one.
 #   https://...         any host; the certificate is checked
 #   http://127.0.0.1:8000, http://[::1]:8000, http://localhost:8000

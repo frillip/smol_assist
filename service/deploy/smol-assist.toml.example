@@ -1,4 +1,4 @@
-# smol-assist configuration: /etc/smol-assist/smol-assist.toml
+# SmolAssist configuration: /etc/smol-assist/smol-assist.toml
 #
 # Read by the fetcher (Earthdata token) and the ingest service (NTRIP
 # credentials), both running as the smol-assist user. Holds secrets, so:

@@ -1,5 +1,5 @@
 [Unit]
-Description=smol-assist data acquisition every 5 minutes
+Description=SmolAssist data acquisition every 5 minutes
 
 [Timer]
 # The fetcher works out what is due itself; this only needs to be frequent.

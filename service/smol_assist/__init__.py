@@ -1,4 +1,4 @@
-"""smol-assist: GNSS assistance data for Smol Clocks and u-blox NTP servers.
+"""SmolAssist: GNSS assistance data for Smol Clocks and u-blox NTP servers.
 
 This package holds the data acquisition (``acquire``, run by a systemd timer)
 and the web service (``app``, run by Gunicorn). The two share the dataset

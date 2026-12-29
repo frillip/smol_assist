@@ -1,4 +1,4 @@
-# smol-assist client: installation
+# SmolAssist client: installation
 
 The client on a Linux host with a u-blox receiver: Debian or Ubuntu, systemd,
 the system's Python, chrony for the time. The model:
@@ -85,7 +85,7 @@ With the service on this host the folder is already there (root:smol-assist,
 
 Set, at least:
 
-- **`[service] server`**: the smol-assist service to ask. There is no
+- **`[service] server`**: the SmolAssist service to ask. There is no
   default: run your own (`../service/INSTALL.md`) or use one you trust. Over
   `https://` to any host; over plain `http://` only to a service on this
   host (127.0.0.0/8, `[::1]` or `localhost`), and only with

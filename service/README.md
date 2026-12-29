@@ -1,4 +1,4 @@
-# smol-assist service
+# SmolAssist service
 
 Python, Flask, Gunicorn, behind Apache or nginx (or, on one host, on its own).
 

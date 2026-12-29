@@ -1,5 +1,5 @@
 [Unit]
-Description=smol-assist GNSS assistance web service
+Description=SmolAssist GNSS assistance web service
 After=network.target
 
 [Service]

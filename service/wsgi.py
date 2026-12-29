@@ -1,4 +1,4 @@
-"""Production WSGI entry point for the smol-assist web service."""
+"""Production WSGI entry point for the SmolAssist web service."""
 
 from smol_assist.app import create_app
 

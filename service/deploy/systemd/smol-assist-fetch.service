@@ -1,5 +1,5 @@
 [Unit]
-Description=smol-assist data acquisition (one pass)
+Description=SmolAssist data acquisition (one pass)
 Wants=network-online.target
 After=network-online.target
 

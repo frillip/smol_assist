@@ -1,5 +1,5 @@
 [Unit]
-Description=smol-assist: check the receiver every minute, assist it if it has no fix
+Description=SmolAssist: check the receiver every minute, assist it if it has no fix
 
 [Timer]
 # Every minute, so a receiver that is reset (or cold-booted) is assisted within

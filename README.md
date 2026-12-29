@@ -1,4 +1,4 @@
-# smol_assist
+# SmolAssist
 
 GNSS assistance you host yourself, for u-blox receivers. The service collects
 broadcast ephemerides from IGS real-time streams and CDDIS RINEX files,

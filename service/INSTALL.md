@@ -1,4 +1,4 @@
-# smol-assist service: installation
+# SmolAssist service: installation
 
 The model: Ubuntu or Debian, systemd, a Python virtual environment,
 Gunicorn on a Unix socket behind Apache or nginx, which terminate HTTPS. The
@@ -168,7 +168,7 @@ Apache: add `deploy/apache/smol-assist.conf` inside the site's
   position beside its address. The Apache example replaces the virtual
   host's own `CustomLog` line (keep its file name) with one that leaves the
   query out for `/smol/` and `/smol_assist/`; nginx's uses a `log_format`
-  with `$uri` in place of `$request`. smol_tzinfo's Apache example has the
+  with `$uri` in place of `$request`. SmolTzinfo's Apache example has the
   same lines: on one site, keep one copy. Any other service on the site
   whose requests carry positions deserves the same.
 

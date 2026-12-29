@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""smol-assist web service.
+"""SmolAssist web service.
 
     GET /smol/assist/api/v1/assist    ephemerides and parameters for a client (API.md)
     GET /smol/assist/api/v1/health    the process answers

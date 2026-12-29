@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""smol-assist-inject: assistance for a u-blox receiver from the smol-assist service.
+"""smol-assist-inject: assistance for a u-blox receiver from the SmolAssist service.
 
     python -m smol_assist_client.inject [--config /etc/smol-assist/client.toml] [options]
 

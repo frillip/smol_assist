@@ -3,11 +3,11 @@
 ## Unreleased
 
 - **The path is now `/smol/assist/api/v1/`** (was `/smol_assist/api/v1/`),
-  as smol_tzinfo's `/smol/tzinfo/api/v1/`: `/smol/` is the root for every
+  as SmolTzinfo's `/smol/tzinfo/api/v1/`: `/smol/` is the root for every
   service. The client asks the new path. The Apache and nginx examples map
   the old one onto the same service, for clients that store their path (the
   Smol Clocks); not a redirect, which they do not follow. Their access-log
-  lines now match smol_tzinfo's (`smol_noquery`), so one copy serves both.
+  lines now match SmolTzinfo's (`smol_noquery`), so one copy serves both.
 - **`client_c/`:** the portable C core of a `content=ubx` client (the
   streaming JSON reader, the frame store and the plan), moved here from the
   Smol Clock's ESP32 code. Its own receiver-family rules
