@@ -37,9 +37,14 @@ after a cold boot, with the receiver probably fixed about 7 s in.
 - **Sources:** broadcast ephemerides over NTRIP from the IGS real-time
   service, from two independently merged streams; CDDIS RINEX files, hourly
   and daily, for ionosphere and UTC parameters and as a second path.
-- **A majority store:** a record is served only when its sources agree.
-  Disputed records are withheld, and a satellite whose new orbit jumps is
-  held until an independent source confirms it.
+- **A majority store:** every source's copy of a record is compared with
+  the others. A record from one source is served once it passes the
+  plausibility checks (`confirmed` false); a second, independent source that
+  agrees confirms it. Where sources disagree, the version with more
+  independent sources (at least two) than any other is served, and otherwise
+  the record is withheld. A satellite whose new orbit jumps is held until an
+  independent source confirms it. The outcome does not depend on the order
+  the copies arrive in.
 - **Validity windows:** each record carries the window it is valid for,
   measured on real data for each of GPS, Galileo, BeiDou, QZSS and GLONASS.
 - **`/assist`:** `content=fields` (the broadcast integers), `content=ubx`

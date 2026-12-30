@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+From the adversarial review (items 9 and 16):
+- **client_c: a plan cut short by `max` is never parameters alone.**
+  `assist_plan()` returned the parameter sets ahead of the first ephemeris
+  when `max` left no room for one, because it counted eligible ephemerides,
+  not those in the plan. It now returns 0 then. No caller passed less than
+  the store's capacity, so nothing in the field was affected.
+- **README and API.md:** a record from a single source is served
+  (`confirmed` false) once it passes the plausibility and jump checks; the
+  README had said a record is served only when its sources agree.
+
 Service store:
 - **Arrival order changes nothing.** Every distinct delivery of a record is
   kept, and its versions are worked out from all of them in a fixed order. A

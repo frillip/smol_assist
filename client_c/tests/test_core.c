@@ -509,6 +509,52 @@ static void test_plan(void)
 }
 
 
+// ---- The plan cut short ----------------------------------------------------------
+
+static void test_plan_capacity(void)
+{
+    static AssistStore store;
+    static uint16_t order[ASSIST_STORE_CAPACITY];
+    AssistPlanCounts counts;
+    uint16_t full;
+    uint16_t first = 0;
+    size_t length;
+    char *pretty = read_file("fixtures/assist_pretty.json", &length);
+    uint32_t now = PRETTY_GENERATED + 30;
+    bool every = true;
+
+    printf("the plan cut short\n");
+    load(&store, pretty, length, 1460, ASSIST_FAMILY_M9, now, 160);
+    full = assist_plan(&store, NULL, now, order, ASSIST_STORE_CAPACITY, &counts);
+    while (first < full && store.items[order[first]]->kind != ASSIST_KIND_EPHEMERIS)
+    {
+        first++;
+    }
+    CHECK(full == 63 && first > 0 && first < full); // parameter sets come first
+    // The case the review found: room for the parameter sets ahead of the first
+    // ephemeris and no more gave a plan of parameters only. Now none.
+    CHECK(assist_plan(&store, NULL, now, order, first, &counts) == 0 &&
+          counts.parameters == 6 && counts.send[ASSIST_SYSTEM_GPS] == 14);
+    // Every capacity from none to the whole store: never more than max, never
+    // parameters alone, the whole plan once max allows it.
+    for (uint16_t max = 0; max <= ASSIST_STORE_CAPACITY; max++)
+    {
+        uint16_t n = assist_plan(&store, NULL, now, order, max, &counts);
+        bool ephemeris = false;
+
+        for (uint16_t i = 0; i < n; i++)
+        {
+            ephemeris = ephemeris || store.items[order[i]]->kind == ASSIST_KIND_EPHEMERIS;
+        }
+        every = every && n <= max && (n == 0 || ephemeris) && (max < full || n == full) &&
+                (max <= first || n > 0);
+    }
+    CHECK(every);
+    assist_store_free(&store);
+    free(pretty);
+}
+
+
 // ---- Families -----------------------------------------------------------------
 
 static void test_families(void)
@@ -531,6 +577,7 @@ int main(void)
     test_json();
     test_store();
     test_plan();
+    test_plan_capacity();
     test_families();
     printf("%d checks, %d failures\n", checks, failures);
     return failures != 0;

@@ -40,7 +40,7 @@ uint16_t assist_plan(const AssistStore *store, const AssistHeld *held, uint32_t 
                      uint16_t *order, uint16_t max, AssistPlanCounts *counts)
 {
     uint16_t taken = 0;
-    uint16_t ephemerides = 0;
+    uint16_t ephemerides = 0; // in the plan, not merely eligible
     uint8_t system;
     uint8_t kind;
     uint16_t index;
@@ -91,7 +91,6 @@ uint16_t assist_plan(const AssistStore *store, const AssistHeld *held, uint32_t 
                         continue;
                     }
                     counts->send[system]++;
-                    ephemerides++;
                 }
                 else
                 {
@@ -100,6 +99,10 @@ uint16_t assist_plan(const AssistStore *store, const AssistHeld *held, uint32_t 
                 if (taken < max)
                 {
                     order[taken++] = index;
+                    if (kind == ASSIST_KIND_EPHEMERIS)
+                    {
+                        ephemerides++;
+                    }
                 }
             }
             for (at = (uint16_t)(run + 1U); at < taken; at++)

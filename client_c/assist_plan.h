@@ -52,7 +52,9 @@ extern "C"
     // Valid now and for ASSIST_MARGIN_S more.
     bool assist_item_usable(const AssistItem *item, uint32_t utc_now);
     // The items to send, as indices into store->items, at most max. Returns how
-    // many; counts filled whatever it returns.
+    // many: 0 if none of those would be an ephemeris (a plan cut short by max to
+    // parameters only is no plan). counts describe everything eligible, whatever
+    // max cut off.
     uint16_t assist_plan(const AssistStore *store, const AssistHeld *held, uint32_t utc_now,
                          uint16_t *order, uint16_t max, AssistPlanCounts *counts);
 

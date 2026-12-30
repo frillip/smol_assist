@@ -78,9 +78,11 @@ satellite, the newest such record.
   streams) delivered the same record and agreed on every compared field:
   coefficients exactly between streams and within 1 LSB against RINEX;
   reference times, issue counters, health and the fit flag exactly. A record
-  whose sources disagree is not served, unless one version has more
-  independent sources (at least two) than any other; the accuracy index
-  served is the worst any agreeing source gave.
+  from a single source is served (`confirmed` false) once it passes the
+  plausibility checks, and a jump check against the satellite's previous
+  record. A record whose sources disagree is not served, unless one version
+  has more independent sources (at least two) than any other; the accuracy
+  index served is the worst any agreeing source gave.
 - **Margin:** every returned record (and parameter set) is valid for at least
   15 minutes after `generated` plus the 60 s a response may be cached.
 - **`data`:** where the response came from: `ephemeris`, the sources behind
