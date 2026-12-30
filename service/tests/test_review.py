@@ -357,7 +357,9 @@ def test_new_snapshot_bypasses_the_response_cache(tmp_path, monkeypatch):
     served = lambda: {(r["sv"], r["valid_from"]) for r in client.get(url).get_json()["gnss"]["gal"]["ephemeris"]}
     before = served()
     victim = s.serve("gal", now + 5, assist.MARGIN)[0]
-    victim.status = DISPUTED
+    rival = copy.deepcopy(victim.eph)                 # a stream that disagrees: disputed
+    rival.source, rival.fields = "ntrip:RIVAL", {**victim.eph.fields, "af0": victim.eph.fields["af0"] + 5}
+    assert s.add_ephemeris(rival, now + 5) == DISPUTED
     write_snapshot(tmp_path, s.to_json({"generated": now + 10, "status": {}}))
     monkeypatch.setattr(_time, "time", lambda: now + 15)
     after = served()                                  # 10 s later: inside the cache's 60 s
@@ -387,3 +389,103 @@ def test_parameter_sources_named():
     s, now = store_now()
     data = assist.build(s, assist.parse_query({"content": "ubx"}), now)["data"]
     assert any(p.startswith("gps utc: rinex") for p in data["parameters"])
+
+
+# --- adversarial review, 2026-12-29 (patch B: items 1, 2, 3, 6) -----------------------------
+
+def _gps_record():
+    return copy.deepcopy(next(e for e in NF.ephemerides if e.system == "gps"))
+
+
+def _outcome(s, key):
+    entry = s.entries[key]
+    return (entry.status, tuple(sorted(entry.eph.fields.items())), (entry.valid_from, entry.valid_until),
+            tuple(sorted((tuple(v.sources), tuple(sorted(v.fields.items()))) for v in entry.variants)),
+            tuple(entry.ambiguous))
+
+
+@pytest.mark.parametrize("rinex_af0,want", [
+    (1, DISPUTED),      # within 1 LSB of both streams: votes for neither, they stay disputed
+    (0, OK),            # agrees with stream A only: A outvotes B
+])
+def test_arrival_order_changes_nothing(rinex_af0, want):
+    """Item 1. Was: the RINEX record joined whichever stream's version came first, so the
+    served af0 depended on the order of arrival."""
+    e = _gps_record()
+    deliveries = [as_source(e, "ntrip:A"), as_source(e, "ntrip:B", af0=e.fields["af0"] + 2),
+                  as_source(e, "rinex:f", af0=e.fields["af0"] + rinex_af0)]
+    outcomes = set()
+    for order in itertools.permutations(deliveries):
+        s = Store()
+        for d in order:
+            s.add_ephemeris(copy.deepcopy(d), e.ref)
+        outcomes.add(_outcome(s, e.key))
+        outcomes.add(_outcome(Store.from_json(json.loads(json.dumps(s.to_json()))), e.key))
+    assert len(outcomes) == 1
+    status, fields, *_ , ambiguous = outcomes.pop()
+    assert status == want
+    assert ambiguous == (("rinex:f",) if want == DISPUTED else ())
+    if want == OK:
+        assert dict(fields)["af0"] == e.fields["af0"]
+
+
+def test_window_is_always_the_served_versions():
+    """Item 2. Was: a version disputed and then confirmed kept the other version's window,
+    here an hour past its own fit interval."""
+    e = _gps_record()
+    long = as_source(e, "ntrip:B", fit_interval=1 - e.fields["fit_interval"])
+    assert long.window() != e.window()
+    for order in itertools.permutations([long, as_source(e, "ntrip:A"), as_source(e, "ntrip:C")]):
+        s = Store()
+        for d in order:
+            s.add_ephemeris(copy.deepcopy(d), e.ref)
+            entry = s.entries[e.key]
+            assert (entry.valid_from, entry.valid_until) == entry.eph.window()
+        assert entry.status == OK and entry.eph.fields["fit_interval"] == e.fields["fit_interval"]
+
+
+def test_rinex_header_without_leap_seconds_takes_the_supplied_offset():
+    """Item 6. Was: a header with no LEAP SECONDS line gave dtLS 18 whatever the store's."""
+    from .test_store import FIXTURES
+    text = "\n".join(line for line in (FIXTURES / "hour3540.26n").read_text().splitlines()
+                     if line[60:80].strip() != "LEAP SECONDS")
+    for leap in (18, 19):
+        utc = [p for p in rinex_nav.parse(text, "rinex:x", 0, leap).params if p.kind == "utc"]
+        assert utc and all(p.fields["dt_ls"] == leap for p in utc)
+
+
+def test_borrowed_leap_announcement_lasts_no_longer_than_itself():
+    """Item 3. Was: an announcement with 10 s left was served with a set valid 4,000 s more."""
+    s, now = store_now()
+    utc = Param("gps", "utc", {"a0": 0, "a1": 0, "tot": 0, "wnt": 0, "dt_ls": 18,
+                               "dt_lsf": None, "wn_lsf": None, "dn": None},
+                now - 3600, now + 4000, now, "rinex:v2", now - 3600)
+    s.params[("gps", "utc")] = utc
+    margin = assist.MARGIN
+    s.leap_detail = {"dt_lsf": 18, "wn_lsf": 100, "dn": 7, "ref": now - 7200, "valid_until": now + 10}
+    assert s.param("gps", "utc", now, margin).fields["dt_lsf"] is None          # too little left
+    s.leap_detail["valid_until"] = now + 2000
+    p = s.param("gps", "utc", now, margin)
+    assert p.fields["dt_lsf"] == 18 and p.valid_until == now + 2000               # the shorter window
+
+
+def test_version_2_snapshot_still_read():
+    """The snapshot now keeps every delivery (version 3); a version 2 one is read and
+    gives the same records."""
+    s, now = store_now()
+    e = _gps_record()
+    s.add_ephemeris(as_source(e, "ntrip:A"), e.ref)
+    v3 = s.to_json()
+    v2 = dict(v3, version=2, entries=[])
+    for en in s.entries.values():                  # as version 2 wrote it
+        v2["entries"].append({
+            "system": en.eph.system, "sv": en.eph.sv, "ref": en.eph.ref, "iod": en.eph.iod,
+            "received": en.eph.received,
+            "variants": [{"fields": v.fields, "sources": v.sources, "basis": v.basis,
+                          "worst_acc": v.worst_acc, "members": v.members} for v in en.variants],
+            "chosen": next(i for i, v in enumerate(en.variants) if v.fields is en.eph.fields),
+            "status": en.status, "note": en.note, "jump": en.jump,
+            "valid_from": en.valid_from, "valid_until": en.valid_until})
+    a = Store.from_json(json.loads(json.dumps(v3)))
+    b = Store.from_json(json.loads(json.dumps(v2)))
+    assert {k: _outcome(a, k)[:3] for k in a.entries} == {k: _outcome(b, k)[:3] for k in b.entries}

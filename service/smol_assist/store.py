@@ -13,10 +13,16 @@ receiver:
   the record held, the same source's repeats included (fields.py says how:
   orbit and clock coefficients exactly between streams, within 1 LSB against
   RINEX; reference times, issue counters, health and the fit flag exactly,
-  always). Agreement adds the source; a source of another class makes the
-  record confirmed. Any disagreement makes it DISPUTED: never served, however
-  the deliveries were ordered. Accuracy indices are not compared: the worse
-  one is kept.
+  always). Every distinct delivery is kept, and the record's versions are
+  worked out from all of them together, in a fixed order, so the outcome does
+  not depend on the order they came in (`_reconcile`). A delivery that agrees
+  with two versions that disagree with each other (a RINEX record within
+  1 LSB of two streams 2 LSB apart) votes for neither. One version: served,
+  confirmed once a source of another class delivered it. Several: the one
+  delivered by more source classes than any other, and by at least two, is
+  served; otherwise the record is DISPUTED, never served. Accuracy indices are
+  not compared: the worse one is kept. The validity window is always the
+  served version's own.
 - A new record whose satellite position, at its own reference time, is more
   than JUMP_LIMIT from the previous record's is a JUMP: held back until a
   second, independent source delivers the same record. "Previous" means
@@ -48,7 +54,7 @@ from .records import GAL_ECCENTRIC, Ephemeris, Param
 logger = logging.getLogger("smol_assist.store")
 
 STORE_FILE = "store.json"
-STORE_VERSION = 2              # 2: leap announcement with its own ref and expiry
+STORE_VERSION = 3              # 2: leap announcement with its own ref and expiry; 3: deliveries kept
 
 JUMP_LIMIT_M = 5000.0          # real updates differ by metres; to tune on real data
 # Compare with the previous record only if it is this recent: the horizon over which
@@ -99,10 +105,13 @@ class Entry:
     eph: Ephemeris                 # eph.fields is the chosen variant's fields
     valid_from: int
     valid_until: int
-    variants: list[Variant] = field(default_factory=list)
+    variants: list[Variant] = field(default_factory=list)   # worked out from deliveries
     status: str = OK
     note: str = ""
     jump: bool = False             # held as a jump until a second class confirms it
+    # Every distinct (source, fields) delivered, in arrival order (order matters to nothing).
+    deliveries: list[tuple[str, dict[str, int]]] = field(default_factory=list)
+    ambiguous: list[str] = field(default_factory=list)      # sources that voted for no version
 
     @property
     def chosen(self) -> Variant:
@@ -120,22 +129,30 @@ class Entry:
     def to_json(self) -> dict[str, Any]:
         e = self.eph
         return {"system": e.system, "sv": e.sv, "ref": e.ref, "iod": e.iod, "received": e.received,
-                "variants": [{"fields": v.fields, "sources": v.sources, "basis": v.basis,
-                              "worst_acc": v.worst_acc, "members": v.members} for v in self.variants],
-                "chosen": next(i for i, v in enumerate(self.variants) if v.fields is e.fields),
-                "status": self.status, "note": self.note, "jump": self.jump,
-                "valid_from": self.valid_from, "valid_until": self.valid_until}
+                "deliveries": [[s, f] for s, f in self.deliveries],
+                "variants": [{"sources": v.sources, "basis": v.basis} for v in self.variants],
+                "ambiguous": self.ambiguous,
+                "status": self.status, "note": self.note, "jump": self.jump}
 
     @classmethod
-    def from_json(cls, d: dict[str, Any]) -> "Entry":
-        variants = [Variant(v["fields"], list(v["sources"]), v.get("basis", ""), v.get("worst_acc"),
-                            [(m[0], m[1]) for m in v.get("members", [])])
-                    for v in d["variants"]]
-        chosen = variants[d["chosen"]]
-        e = Ephemeris(d["system"], d["sv"], d["ref"], chosen.fields, d["received"],
-                      chosen.sources[0] if chosen.sources else "", d["iod"])
-        return cls(e, d["valid_from"], d["valid_until"], variants, d["status"], d.get("note", ""),
-                   d.get("jump", False))
+    def from_json(cls, d: dict[str, Any], version: int = STORE_VERSION) -> "Entry":
+        if version == 2:
+            # Version 2 kept each variant's merged fields and, per delivery, only the
+            # compared ones: each delivery is its variant's fields with its own compared
+            # values over them.
+            deliveries = []
+            for v in d["variants"]:
+                members = v.get("members") or [(s, {}) for s in v["sources"]]
+                for source, compared in members:
+                    deliveries.append((source, {**v["fields"], **compared}))
+        else:
+            deliveries = [(s, dict(f)) for s, f in d["deliveries"]]
+        first = deliveries[0][1]
+        e = Ephemeris(d["system"], d["sv"], d["ref"], dict(first), d["received"], deliveries[0][0], d["iod"])
+        entry = cls(e, 0, 0, [], OK, d.get("note", ""), d.get("jump", False), deliveries)
+        Store._reconcile(entry)
+        Store._decide(entry)
+        return entry
 
 
 def healthy(entry: "Entry") -> bool:
@@ -207,9 +224,8 @@ class Store:
 
         # The store's own copy: merging changes it, and the caller's record must not change.
         e = Ephemeris(e.system, e.sv, e.ref, dict(e.fields), e.received, e.source, e.iod)
-        entry = Entry(e, valid_from, valid_until,
-                      [Variant(e.fields, [e.source], e.source, e.fields.get(ACCURACY[e.system]),
-                               [(e.source, self._compared(e.system, e.fields))])])
+        entry = Entry(e, valid_from, valid_until, deliveries=[(e.source, dict(e.fields))])
+        self._reconcile(entry)
         previous = self._previous(e)
         if previous is not None:
             distance = math.dist(orbit.position(previous.eph, e.ref), orbit.position(e, e.ref))
@@ -218,6 +234,7 @@ class Store:
                 entry.status = JUMP
                 entry.note = f"{distance / 1000:.1f} km from the previous record"
                 self._event(JUMP, e, entry.note)
+        self._decide(entry)
         self._put(entry)
         return "new" if entry.status == OK else entry.status
 
@@ -245,104 +262,136 @@ class Store:
         return {k: fields[k] for k in (*EXACT[system], *COMPARE[system]) if fields.get(k) is not None}
 
     @staticmethod
-    def _difference(variant: Variant, e: Ephemeris) -> tuple[int, str | None]:
-        """(largest coefficient difference in LSB, the first disagreement or None),
-        against every delivery the variant holds."""
+    def _agree(system: str, a: tuple[str, dict[str, int]], b: tuple[str, dict[str, int]]) -> tuple[int, str | None]:
+        """(largest coefficient difference in LSB, the first disagreement or None) between
+        two deliveries: discrete fields exactly, coefficients exactly between streams and
+        within RINEX_TOLERANCE_LSB where either is a RINEX file."""
+        (sa, fa), (sb, fb) = a, b
+        tolerance = RINEX_TOLERANCE_LSB if "rinex" in (source_class(sa), source_class(sb)) else 0
+        for name in EXACT[system]:
+            x, y = fa.get(name), fb.get(name)
+            if x is not None and y is not None and x != y:
+                return 0, f"{name}: {x} ({sa}) against {y} ({sb})"
         worst = 0
-        for source, held in variant.members:
-            rinex = "rinex" in (source_class(source), source_class(e.source))
-            tolerance = RINEX_TOLERANCE_LSB if rinex else 0
-            for name in EXACT[e.system]:
-                a, b = held.get(name), e.fields.get(name)
-                if a is not None and b is not None and a != b:
-                    return worst, f"{name}: {a} ({source}) against {b} ({e.source})"
-            for name in COMPARE[e.system]:
-                a, b = held.get(name), e.fields.get(name)
-                if a is None or b is None:
-                    continue
-                worst = max(worst, abs(a - b))
-                if abs(a - b) > tolerance:
-                    return worst, f"{name}: {a} ({source}) against {b} ({e.source})"
+        for name in COMPARE[system]:
+            x, y = fa.get(name), fb.get(name)
+            if x is None or y is None:
+                continue
+            worst = max(worst, abs(x - y))
+            if abs(x - y) > tolerance:
+                return worst, f"{name}: {x} ({sa}) against {y} ({sb})"
         return worst, None
 
-    def _merge(self, existing: Entry, e: Ephemeris) -> str:
-        """Every delivery joins the variant it agrees with, or starts a new one; the
-        outcome is then decided from all variants together, so arrival order cannot
-        change it."""
-        first_source = existing.variants[0].sources[0]
-        for variant in existing.variants:
-            worst, problem = self._difference(variant, e)
-            if problem is None:
-                break
-        else:
-            variant, worst = None, 0
-        known_class = source_class(e.source) in {c for v in existing.variants for c in v.classes}
-        if variant is None:
-            variant = Variant(dict(e.fields), [e.source], e.source, e.fields.get(ACCURACY[e.system]),
-                              [(e.source, self._compared(e.system, e.fields))])
-            existing.variants.append(variant)
-            self._count(first_source, e.source, "disputed")
-            outcome = DISPUTED
-        else:
-            member = (e.source, self._compared(e.system, e.fields))
-            if member not in variant.members:
-                variant.members.append(member)
-            # The coefficients kept are the best source's: a stream's exact integers over
-            # a RINEX file's rounded ones, else the first source by name. So which of two
-            # agreeing deliveries came first changes nothing.
-            # (Two deliveries from one file with the same rank: the smaller values.)
-            if _basis_key(e.system, e.source, e.fields) < _basis_key(e.system, variant.basis, variant.fields):
-                merged = {**variant.fields, **e.fields}
-                variant.fields.clear()
-                variant.fields.update(merged)
-                variant.basis = e.source
+    @classmethod
+    def _reconcile(cls, entry: Entry) -> None:
+        """The versions of a record, from all its deliveries, the same whatever order they
+        came in. Deliveries are taken best first (a stream's exact integers before a
+        RINEX file's rounded ones, then by name and values); each joins the first version
+        it agrees with in full (every delivery in it), so tolerance cannot chain, or
+        starts a new one. Then any delivery that also agrees in full with another
+        version sits between two that disagree: it votes for neither (entry.ambiguous).
+        Each version's fields are its best delivery's, with fields that delivery lacks
+        (RINEX has no GLONASS ft, m, nt) from the others, and the worst accuracy index."""
+        system = entry.eph.system
+        ordered = sorted(entry.deliveries, key=lambda d: _basis_key(system, d[0], d[1]))
+        groups: list[list[tuple[str, dict[str, int]]]] = []
+        for d in ordered:
+            for g in groups:
+                if all(cls._agree(system, m, d)[1] is None for m in g):
+                    g.append(d)
+                    break
             else:
-                # Fields one source lacks (RINEX has no GLONASS ft, m, nt...) come from the other.
-                for name, value in e.fields.items():
-                    variant.fields.setdefault(name, value)
-            # Accuracy: the worse index of all agreeing deliveries, whichever came first.
-            acc = ACCURACY[e.system]
-            worst_acc = max((x for x in (variant.worst_acc, e.fields.get(acc)) if x is not None), default=None)
+                groups.append([d])
+        voting, ambiguous = [], []
+        for i, g in enumerate(groups):
+            keep = []
+            for d in g:
+                if any(all(cls._agree(system, m, d)[1] is None for m in h) for j, h in enumerate(groups) if j != i):
+                    ambiguous.append(d[0])
+                else:
+                    keep.append(d)
+            voting.append(keep)
+        if not any(voting):                        # nothing left to vote: keep the groups as found
+            voting, ambiguous = groups, []
+        acc = ACCURACY[system]
+        variants = []
+        for g in voting:
+            if not g:
+                continue
+            basis_source, basis_fields = g[0]
+            fields = dict(basis_fields)
+            for _, f in g[1:]:
+                for name, value in f.items():
+                    fields.setdefault(name, value)
+            worst_acc = max((f.get(acc) for _, f in g if f.get(acc) is not None), default=None)
             if worst_acc is not None:
-                variant.worst_acc = worst_acc
-                variant.fields[acc] = worst_acc
-            if e.source in variant.sources:
-                return "duplicate"                 # NTRIP repeats records; RINEX files overlap
-            new_class = source_class(e.source) not in variant.classes
-            variant.sources.append(e.source)
+                fields[acc] = worst_acc
+            sources = list(dict.fromkeys(s for s, _ in g))
+            variants.append(Variant(fields, sources, basis_source, worst_acc,
+                                    [(s, cls._compared(system, f)) for s, f in g]))
+        entry.variants = variants
+        entry.ambiguous = sorted(set(ambiguous))
+
+    def _merge(self, existing: Entry, e: Ephemeris) -> str:
+        """A delivery is kept (unless the same source sent the same values before), the
+        versions worked out again from all deliveries, and the outcome decided from all
+        of them together, so arrival order cannot change it."""
+        delivery = (e.source, dict(e.fields))
+        compared = self._compared(e.system, e.fields)
+        if any(s == e.source and self._compared(e.system, f) == compared for s, f in existing.deliveries):
+            return "duplicate"                     # NTRIP repeats records; RINEX files overlap
+        first_source = existing.deliveries[0][0]
+        top_before = existing.chosen
+        classes_before = set(top_before.classes) if existing.status == OK else set()
+        known_class = source_class(e.source) in {source_class(s) for s, _ in existing.deliveries}
+        existing.deliveries.append(delivery)
+        self._reconcile(existing)
+        before = existing.status
+        self._decide(existing)
+
+        mine = next((v for v in existing.variants if e.source in v.sources and
+                     any(s == e.source and m == compared for s, m in v.members)), None)
+        if mine is None:                           # between two versions: votes for neither
+            self._count(first_source, e.source, "disputed")
+            outcome = "ambiguous"
+        elif len(existing.variants) > 1 and mine is not existing.chosen:
+            self._count(first_source, e.source, "disputed")
+            outcome = "outvoted"
+        else:
+            worst = max((self._agree(e.system, (s, m), (e.source, compared))[0] for s, m in mine.members), default=0)
+            new_class = source_class(e.source) not in classes_before
             if new_class:
                 self._count(first_source, e.source, "exact" if worst == 0 else "within_1lsb")
             outcome = "confirmed" if new_class and not known_class else "duplicate"
-        before = existing.status
-        self._decide(existing)
         if existing.status == DISPUTED:
             if before != DISPUTED:
                 self._event(DISPUTED, e, existing.note)
             return DISPUTED
-        if outcome == DISPUTED:                    # a lone dissenter, outvoted
+        if outcome == "outvoted":
             self._event("outvoted", e, existing.note)
-            return "outvoted"
         return outcome
 
-    def _decide(self, entry: Entry) -> None:
+    @staticmethod
+    def _decide(entry: Entry) -> None:
         """Status and served variant from all variants: one variant is served; with
         several, the one delivered by more source classes than any other, and by at
         least two, is served (the others are outvoted); otherwise the record is
-        DISPUTED. A jump stays held until the served variant has two classes."""
+        DISPUTED. A jump stays held until the served variant has two classes. The
+        window is always worked out from the variant held (TRUST: a window kept from
+        another variant once served a record an hour past its fit interval)."""
         ranked = sorted(entry.variants, key=lambda v: (-len(v.classes),
                                                        _basis_key(entry.eph.system, v.basis, v.fields)))
         top = ranked[0]
+        entry.eph.fields = top.fields
+        entry.eph.source = top.basis
+        entry.valid_from, entry.valid_until = entry.eph.window()
         if len(ranked) > 1 and not (len(top.classes) >= 2 and len(top.classes) > len(ranked[1].classes)):
-            entry.status = DISPUTED
-            entry.eph.fields = top.fields          # not served; kept so the snapshot is order-free
+            entry.status = DISPUTED                # not served; kept so the snapshot is order-free
             a, b = ranked[0], ranked[1]
             differing = sorted(k for k in set(a.fields) & set(b.fields) if a.fields[k] != b.fields[k])
             entry.note = (f"{len(entry.variants)} versions: {', '.join(differing[:4])} differ "
                           f"({', '.join(a.sources[:2])} against {', '.join(b.sources[:2])})")
             return
-        if entry.eph.fields is not top.fields:
-            entry.eph.fields = top.fields
-            entry.valid_from, entry.valid_until = entry.eph.window()
         if len(ranked) > 1:
             entry.note = f"{len(ranked) - 1} other version(s) outvoted by {', '.join(sorted(top.classes))}"
         if entry.jump and len(top.classes) < 2:
@@ -419,13 +468,16 @@ class Store:
         if p is None or not p.valid_from <= now <= p.valid_until - margin:
             return None
         detail = self.leap_detail
-        if kind == "utc" and p.fields.get("dt_lsf") is None and detail and detail["valid_until"] >= now \
-                and system in ("gps", "gal", "qzss"):
+        if kind == "utc" and p.fields.get("dt_lsf") is None and detail \
+                and now <= detail["valid_until"] - margin and system in ("gps", "gal", "qzss"):
             # RINEX 2, and many station files, carry no leap announcement: take the
             # newest complete one (GPS, Galileo and QZSS share the week and day count
-            # modulo 256). With none, the fields stay None and no UTC frame is built.
+            # modulo 256), only while it has the margin itself, and serve the set no
+            # longer than the announcement lasts (TRUST: a borrowed part must not
+            # outlive its own window). With none, the fields stay None and no UTC frame
+            # is built.
             p = Param(p.system, p.kind, {**p.fields, **{k: detail[k] for k in ("dt_lsf", "wn_lsf", "dn")}},
-                      p.valid_from, p.valid_until, p.received, p.source, p.ref)
+                      p.valid_from, min(p.valid_until, detail["valid_until"]), p.received, p.source, p.ref)
         return p
 
     def summary(self, now: int, margin: int) -> dict[str, dict[str, Any]]:
@@ -461,13 +513,13 @@ class Store:
 
     @classmethod
     def from_json(cls, d: dict[str, Any]) -> "Store":
-        if d.get("version") != STORE_VERSION:
+        if d.get("version") not in (2, STORE_VERSION):    # 2: read, and written back as 3
             raise ValueError("unexpected store snapshot version")
         store = cls()
         store.leap = d.get("leap", gt.DEFAULT_LEAP_SECONDS)
         store.leap_detail = d.get("leap_detail")
         for raw in d.get("entries", []):
-            store._put(Entry.from_json(raw))
+            store._put(Entry.from_json(raw, d["version"]))
         for raw in d.get("params", []):
             p = Param(raw["system"], raw["kind"], raw["fields"], raw["valid_from"], raw["valid_until"],
                       raw["received"], raw["source"], raw.get("ref", 0))

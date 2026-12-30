@@ -67,10 +67,13 @@ def parse(text: str, source: str, received: int, leap: int = gt.DEFAULT_LEAP_SEC
     out = NavFile()
     end = next(i for i, line in enumerate(lines) if line[60:80].strip() == "END OF HEADER")
     header = lines[:end]
+    # The GPS-UTC offset everywhere in this file: its own LEAP SECONDS line if it has
+    # one, else the one supplied (the store's current), the compiled default only
+    # when there is neither (a first start).
     if version >= 3:
-        _header_v3(header, out, source, received)
+        _header_v3(header, out, source, received, leap)
     else:
-        _header_v2(header, out, source, received)
+        _header_v2(header, out, source, received, leap)
     if out.leap_seconds is not None:
         leap = out.leap_seconds
     body = lines[end + 1:]
@@ -300,7 +303,7 @@ def _utc_window(system: str, ref: int) -> tuple[int, int]:
     return ref - 72 * HOUR, ref + 72 * HOUR           # QZSS Table 4.1.1-2; Galileo proposed
 
 
-def _header_v3(header, out: NavFile, source, received) -> None:
+def _header_v3(header, out: NavFile, source, received, supplied: int) -> None:
     iono: dict[str, list] = {}
     bds_iono: dict[int, tuple[str, list, list]] = {}
     corr: dict[str, tuple[float, float, int, int]] = {}
@@ -329,7 +332,7 @@ def _header_v3(header, out: NavFile, source, received) -> None:
                 continue
             out.leap_detail = (out.leap_seconds, future, wn_lsf, dn)
 
-    leap = out.leap_seconds if out.leap_seconds is not None else gt.DEFAULT_LEAP_SECONDS
+    leap = out.leap_seconds if out.leap_seconds is not None else supplied
     # The leap announcement (dt_lsf, wn_lsf, dn) only as the file states it: many
     # station files write ΔtLS alone, and a made-up WN_LSF/DN would be served as if
     # broadcast. Without it they stay None, for the store to fill from a file that
@@ -405,7 +408,7 @@ def _header_v3(header, out: NavFile, source, received) -> None:
                 logger.info("%s: BDUT refused: %s", source, exc)
 
 
-def _header_v2(header, out: NavFile, source, received) -> None:
+def _header_v2(header, out: NavFile, source, received, supplied: int) -> None:
     alpha = beta = utc = None
     for line in header:
         label = line[60:80].strip()
@@ -417,7 +420,7 @@ def _header_v2(header, out: NavFile, source, received) -> None:
             utc = (_f(line[3:22]), _f(line[22:41]), int(line[41:50]), int(line[50:59]))
         elif label == "LEAP SECONDS":
             out.leap_seconds = int(line[:6])
-    leap = out.leap_seconds if out.leap_seconds is not None else gt.DEFAULT_LEAP_SECONDS
+    leap = out.leap_seconds if out.leap_seconds is not None else supplied
     if utc is None:
         return
     a0, a1, t, w = utc

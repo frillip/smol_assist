@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+Service store:
+- **Arrival order changes nothing.** Every distinct delivery of a record is
+  kept, and its versions are worked out from all of them in a fixed order. A
+  RINEX record within 1 LSB of two streams that disagree (2 LSB apart) used
+  to join whichever came first, deciding which was served; it now votes for
+  neither, and the streams stay disputed.
+- **The window is always the served version's.** A version disputed and
+  then confirmed could keep the other version's window: an ephemeris was
+  served an hour past its fit interval.
+- **A borrowed leap announcement lasts no longer than itself.** A UTC set
+  without one takes the newest complete announcement only while it has the
+  margin, and is served no longer than it lasts.
+- **RINEX headers without `LEAP SECONDS`** use the store's current offset,
+  not the compiled 18: after a future leap second, `dtLS` would have been a
+  second wrong.
+- The store snapshot is version 3 (deliveries kept). Version 2 is read and
+  written back as 3.
+
 - **Watcher: dropouts stay out of the journal.** A fix gone for less than
   the 2 s hold (gpsd reports such moments for a receiver that keeps its fix)
   is logged at debug only; a loss is reported once it has lasted, as the
