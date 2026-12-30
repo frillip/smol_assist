@@ -89,7 +89,7 @@ static bool open_container(AssistJson *json, bool is_array)
 }
 
 
-// The container on top closes: an object is reported, with the path to it.
+// The container on top closes: reported, with the path to it.
 static bool close_container(AssistJson *json, bool is_array)
 {
     AssistJsonLevel *level = top(json);
@@ -99,12 +99,9 @@ static bool close_container(AssistJson *json, bool is_array)
         return fail(json, ASSIST_JSON_SYNTAX);
     }
     json->path.depth--;
-    if (!is_array)
-    {
-        json->text_length = 0;
-        json->truncated = false;
-        report(json, ASSIST_JSON_OBJECT_END);
-    }
+    json->text_length = 0;
+    json->truncated = false;
+    report(json, is_array ? ASSIST_JSON_ARRAY_END : ASSIST_JSON_OBJECT_END);
     value_done(json);
     return true;
 }

@@ -52,7 +52,7 @@ static void path_text(const AssistJsonPath *path, char *out, size_t size)
 static void log_event(void *context, const AssistJsonPath *path, AssistJsonEvent event,
                       const char *text, size_t length, bool truncated)
 {
-    static const char *const names[] = {"S", "N", "T", "F", "Z", "END"};
+    static const char *const names[] = {"S", "N", "T", "F", "Z", "END", "AEND"};
     Log *log = (Log *)context;
     char where[200];
 
@@ -91,8 +91,8 @@ static void test_json(void)
         " {\"a\": 1, \"b\": [true, false, null, \"x\\\"y\\u0041\\u00e9\"], \"c\": {\"d\": -2.5e3},"
         " \"e\": [], \"f\": {}, \"g\": [{\"h\": 7}, {\"h\": 8}]} ";
     static const char want[] =
-        "N .a 1|T .b[0] |F .b[1] |Z .b[2] |S .b[3] x\"yA?|N .c.d -2.5e3|END .c |END .f |"
-        "N .g[0].h 7|END .g[0] |N .g[1].h 8|END .g[1] |END  |";
+        "N .a 1|T .b[0] |F .b[1] |Z .b[2] |S .b[3] x\"yA?|AEND .b |N .c.d -2.5e3|END .c |"
+        "AEND .e |END .f |N .g[0].h 7|END .g[0] |N .g[1].h 8|END .g[1] |AEND .g |END  |";
     Log whole;
     Log bytes;
 
@@ -117,10 +117,15 @@ static void test_json(void)
     // Past the limits the reader carries on: a member the service adds later
     // must not stop every clock. Deeper than 8: skipped whole, nothing in it
     // reported, its strings' brackets not counted.
-    CHECK(parse_all("[[[[[[[[[1]]]]]]]]]", &whole, 0) == ASSIST_JSON_OK && whole.used == 0);
+    CHECK(parse_all("[[[[[[[[[1]]]]]]]]]", &whole, 0) == ASSIST_JSON_OK &&
+          strncmp(whole.log, "AEND [0][0][0][0][0][0][0] |AEND ", 33) == 0); // the 8 kept, only
     CHECK(parse_all("{\"a\": [[[[[[[{\"x\": \"]}\\\"[\", \"y\": [1, {}]}]]]]]]], \"b\": 2}", &whole,
                     1) == ASSIST_JSON_OK &&
-          strcmp(whole.log, "N .b 2|END  |") == 0);
+          strcmp(whole.log, "AEND .a[0][0][0][0][0][0] |AEND .a[0][0][0][0][0] |AEND .a[0][0][0][0] |"
+                            "AEND .a[0][0][0] |AEND .a[0][0] |AEND .a[0] |AEND .a |N .b 2|END  |") == 0);
+    // Empty, or holding only empties, is not missing.
+    CHECK(parse_all("{\"a\": [], \"b\": [[]], \"c\": [{}]}", &whole, 1) == ASSIST_JSON_OK &&
+          strcmp(whole.log, "AEND .a |AEND .b[0] |AEND .b |END .c[0] |AEND .c |END  |") == 0);
     CHECK(parse_all("[[[[[[[[[1}]]]]]]]]", &whole, 0) == ASSIST_JSON_SYNTAX);
     {
         char deep[100];

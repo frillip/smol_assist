@@ -6,7 +6,7 @@ what the ESP32 library and other embedded clients are built on.
 
 | File | What |
 | --- | --- |
-| `assist_json.c/.h` | A JSON reader fed as the bytes arrive: the body is never held whole. It reports each value with its path, and each object as it closes. Limits and what happens past them: the header |
+| `assist_json.c/.h` | A JSON reader fed as the bytes arrive: the body is never held whole. It reports each value with its path, and each object and array as it closes. Limits and what happens past them: the header |
 | `assist_store.c/.h` | The response read into a store of MGA frames: each frame checked (sync, class, ID, length, checksum, type, satellite), its window kept, dropped if the receiver family cannot take it (`assist_family_rules`), one small allocation each. The header fields (`generated`, `expires`, `location`) and the server's error code |
 | `assist_plan.c/.h` | What to send: every usable parameter set and each usable ephemeris the receiver does not hold (`AssistHeld`, bit n-1 for svId n), in the API's injection order; nothing if no ephemeris is missing |
 

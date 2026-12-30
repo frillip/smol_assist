@@ -54,6 +54,9 @@ Client:
   Smol Clock's ESP32 code. Its own receiver-family rules
   (`assist_family_rules`: an F9 now takes BeiDou above 37) and its own
   held-satellite set (`AssistHeld`), so nothing in it is clock-specific.
+- **`client_c`'s JSON reader reports each array as it closes**
+  (`ASSIST_JSON_ARRAY_END`, last in the enum): an empty array is no longer the
+  same as a missing one. The store does not need it.
 - **The contract test** (`service/tests/test_client_c.py`): responses
   rendered by the service read by `client_c` on every test run.
 - API.md, *Compatibility*: the reader's limits as they now behave (past

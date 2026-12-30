@@ -12,7 +12,9 @@
  *   - each scalar (string, number, true, false, null) with the path to it:
  *     the keys and array indices from the top, as text (strings unescaped);
  *   - each object's end, with the path to the object, so a consumer can
- *     take a record whole once it closes.
+ *     take a record whole once it closes;
+ *   - each array's end, with the path to the array: the only sign of an
+ *     empty one, and so of the difference between that and a missing one.
  *
  * Limits, for what smol_assist sends with room to spare: nesting
  * ASSIST_JSON_DEPTH deep, keys ASSIST_JSON_KEY_BYTES - 1 long, scalars
@@ -50,6 +52,7 @@ extern "C"
         ASSIST_JSON_FALSE,
         ASSIST_JSON_NULL,
         ASSIST_JSON_OBJECT_END, // the object at the path closed
+        ASSIST_JSON_ARRAY_END,  // the array at the path closed
     } AssistJsonEvent;
 
     typedef struct
