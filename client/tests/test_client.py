@@ -685,3 +685,31 @@ def test_some_ephemerides_taken_is_assisted():
     r = SendReport(taken=["INI-TIME_UTC", "GPS utc", "GPS ephemeris sv 3"], refused=[("GPS ephemeris sv 4", 5, "x")])
     assert inject.outcome(r, 2) == (True, None, "1 of 2 ephemerides taken")
     assert inject.outcome(SendReport(taken=["INI-TIME_UTC"]), 0)[0] is False
+
+
+def test_watch_dropouts_stay_out_of_the_journal(clock, trusted, quick, tmp_path, monkeypatch):
+    notices = []
+    monkeypatch.setattr(quick, "log", lambda *parts, **kw: notices.append(" ".join(map(str, parts))))
+    monkeypatch.setattr(quick, "debug", lambda *parts: None)
+    service = SimService(make_store(), lambda: clock["now"] - 30)
+    sim = SimReceiver(has_fix=True)
+    gpsd = SimGpsd(sim)
+    w = quick.Watcher(_watch_settings("--server", service.url, "--gpsd", f"127.0.0.1:{gpsd.port}"),
+                      tmp_path / "state.json")
+    try:
+        _step_for(w, 0.4)
+        assert notices == ["the receiver has a fix"]
+        for _ in range(3):                                    # dropouts shorter than HOLD_S
+            sim.has_fix = False
+            _step_for(w, 0.15)
+            sim.has_fix = True
+            _step_for(w, 0.2)
+        assert notices == ["the receiver has a fix"] and w.checks == 0 and service.requests == []
+        sim.has_fix, sim.msss = False, 1000                   # a real loss: reported, checked
+        _step_for(w, 0.6)
+        assert w.checks == 1 and any("no fix for" in n for n in notices)
+        sim.has_fix = True
+        _step_for(w, 0.3)
+        assert notices[-1] == "the receiver has a fix"
+    finally:
+        w.close()

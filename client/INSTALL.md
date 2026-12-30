@@ -155,9 +155,11 @@ journalctl -u smol-assist-client-watch.service -f
 
 It logs `watching the receiver …` and `the receiver has a fix`. Then
 cold-start the receiver (in gpsd mode: `ubxtool -p COLDBOOT`): within a
-second or two `the receiver has no fix: checking in 2 s …`, then `no fix:
-the receiver started since it was last assisted`, the fetch, `sent …,
-accepted …`, and `the receiver has a fix` again. Starting it stops the
+few seconds `the receiver has had no fix for 2 s: checking it`, then `no
+fix: the receiver started since it was last assisted`, the fetch, `sent …,
+accepted …`, and `the receiver has a fix` again. A fix gone for less than
+2 s is not logged (gpsd reports such dropouts now and then for a receiver
+that keeps its fix); `LogLevelMax=debug` shows them. Starting it stops the
 timer (`Conflicts=`). gpsd restarted, or the device unplugged: it says so
 and tries again every few seconds, up to every 30 s.
 

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Watcher: dropouts stay out of the journal.** A fix gone for less than
+  the 2 s hold (gpsd reports such moments for a receiver that keeps its fix)
+  is logged at debug only; a loss is reported once it has lasted, as the
+  check starts, and the fix coming back after that. gpsd's reports that
+  queued up during a check are dropped, so the journal no longer shows the
+  fix flickering in them after an injection.
+
 Client:
 - **MGA-INI-TIME_UTC is built at each write.** A copy written again after a
   lost MGA-ACK (1.5 s later) used to be the same bytes, so a stale time with

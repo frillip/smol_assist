@@ -65,6 +65,20 @@ class GpsdFix:
         except OSError:
             pass
 
+    def discard(self) -> None:
+        """Drop the reports that queued up while we were busy: they describe a moment
+        that has passed (during an injection the fix can come and go several times)."""
+        self.buf = b""
+        while True:
+            ready, _, _ = select.select([self.sock], [], [], 0)
+            if not ready:
+                return
+            try:
+                if not self.sock.recv(65536):
+                    raise TransportError("gpsd closed the connection")
+            except BlockingIOError:
+                return
+
     def next(self, timeout: float) -> bool | None:
         """The fix state from the next TPV of our device within `timeout`, else None."""
         deadline = time.monotonic() + timeout
@@ -143,6 +157,7 @@ class Watcher:
         self.last_report: float | None = None
         self.silent_said = False
         self.checks = 0                       # for tests
+        self.loss_said = False                # the lost fix has been reported at notice
         self.known: dict = {}                 # the receiver's identity, kept between checks
 
     def _open(self):
@@ -154,12 +169,19 @@ class Watcher:
     def _observe(self, fix: bool, now: float) -> None:
         self.last_report = now
         self.silent_said = False
+        # A fix gone for less than HOLD_S is a dropout (gpsd reports one now and then for a
+        # receiver that keeps its fix): debug only. The journal hears of a loss once it has
+        # lasted HOLD_S, as the check starts, and of the fix coming back after that.
         if fix and self.fix is not True:
-            log("the receiver has a fix")
+            if self.loss_said or self.fix is None:
+                log("the receiver has a fix")
+            elif self.no_fix_since is not None:
+                debug(f"the fix is back after {now - self.no_fix_since:.1f} s")
             self.no_fix_since = None
             self.last_check = None
+            self.loss_said = False
         elif not fix and self.fix is not False:
-            log(f"the receiver has no fix: checking in {HOLD_S:.0f} s if it has none then")
+            debug(f"the receiver has no fix: checking in {HOLD_S:.0f} s if it has none then")
             self.no_fix_since = now
         self.fix = fix
 
@@ -171,12 +193,17 @@ class Watcher:
         return self.last_check is None or now - self.last_check >= RECHECK_S
 
     def _check(self, now: float) -> None:
+        if not self.loss_said:
+            log(f"the receiver has had no fix for {now - self.no_fix_since:.0f} s: checking it")
+            self.loss_said = True
         self.last_check = now
         self.checks += 1
         rx = self.source.rx if isinstance(self.source, SerialFix) else None
         code = inject.run(self.s, state_path=self.state_path, rx=rx, known=self.known)
         if code == 4:
             self.known.clear()                # the receiver may have changed: ask again next time
+        if isinstance(self.source, GpsdFix):
+            self.source.discard()
         if code not in (0,):
             log(f"check ended with status {code}; again in {RECHECK_S:.0f} s if still no fix")
 
