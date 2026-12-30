@@ -78,7 +78,8 @@ full assistance about 7 to 11 s.
 
 ## Exit status
 
-0 done, or the receiver has a fix; 1 frames refused or unanswered; 2 bad
+0 done, or the receiver has a fix; 1 frames refused or unanswered, or the
+time not taken (nothing else is then sent); 2 bad
 arguments or configuration; 3 this host's time not trusted (nothing sent);
 4 the service, gpsd or the receiver unreachable. The unit's handling of each
 is in INSTALL.md.
@@ -98,7 +99,17 @@ With `--state FILE` the client
 remembers its fetches (times only) and fetches for a receiver without a fix
 when it started since it was last assisted (worked out from NAV-STATUS's time
 since start-up), when its set is due again, or 5 minutes after a failed
-fetch (`smol_assist_client/state.py`). So the service sees about one request
+fetch (`smol_assist_client/state.py`). A session counts as assisted only if
+the receiver took an ephemeris; otherwise it is a failure, tried again in 5
+minutes, or an hour if every refusal says the receiver does not take these
+messages (MGA-ACK infoCode 2, 3 or 6).
+
+The time (MGA-INI-TIME_UTC) is built as it is written, and again if it is
+written again after a lost MGA-ACK, so the receiver is never given a stale
+copy. If the receiver does not take it, nothing else is sent: ephemerides
+without the time are refused. And if this host's clock moved by more than
+its bound between the check with chrony and the time being sent (a step),
+nothing is sent at all. So the service sees about one request
 per receiver start-up, and none while the receiver has a fix. Without
 `--state` (by hand) every run without a fix fetches.
 

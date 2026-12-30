@@ -44,8 +44,11 @@ def make_store():
 
 @pytest.fixture
 def clock(monkeypatch):
+    """Our clock at t["now"] (tests move it), running on with the monotonic one, as a
+    real clock does: the client compares the two to see a step."""
     t = {"now": NOW + 30}
-    monkeypatch.setattr(time, "time", lambda: t["now"])
+    started = time.monotonic()
+    monkeypatch.setattr(time, "time", lambda: t["now"] + (time.monotonic() - started))
     return t
 
 
@@ -591,3 +594,94 @@ def test_watch_serial_holds_the_device_and_spots_a_reset(clock, trusted, quick, 
         w.close()
         os.close(master)
         os.close(slave)
+
+
+# --- what an assistance session takes and what follows (review items 10 to 15) ----------------
+
+class Picky(SimReceiver):
+    """A receiver that loses the first `lose` ACKs of MGA-INI-TIME_UTC, answers the time
+    with `time_code` (0: taken), and refuses every ephemeris with `eph_code` (0: taken)."""
+
+    def __init__(self, lose=0, time_code=0, eph_code=0, **kw):
+        super().__init__(**kw)
+        self.lose, self.time_code, self.eph_code = lose, time_code, eph_code
+        self.written: list[bytes] = []
+
+    def _handle(self, cls, msg_id, payload):
+        if cls != 0x13:
+            return super()._handle(cls, msg_id, payload)
+        self.written.append(ubx_mga.frame(msg_id, payload))
+        is_time = msg_id == 0x40 and payload[0] == 0x10
+        code = self.time_code if is_time else (self.eph_code if msg_id != 0x40 and payload[0] == 0x01 else 0)
+        if is_time and self.lose:
+            self.lose -= 1
+            return
+        if code:
+            if self.ackaiding:
+                self._reply(0x13, 0x60, bytes((0, 0, code, msg_id)) + payload[:4])
+            return
+        return super()._handle(cls, msg_id, payload)
+
+
+def _times(frames):
+    return [f for f in frames if f[3] == 0x40 and f[6] == 0x10]
+
+
+def test_time_built_again_for_each_write(clock):
+    sim = Picky(lose=1)
+    sim.ackaiding = 1
+    host = timesrc.HostTime(True, 0.002, "test")
+    report = inject.inject(Receiver(SimTransport(sim)), [], host, 18, None, 0.3, 1, 0.05)
+    first, second = _times(sim.written)
+    assert report.stopped is None and "INI-TIME_UTC" in report.taken
+    assert first != second                                   # not the same bytes again
+    # ... and the second carries the later time (payload: hour 8, minute 9, second 10, ns 12-15)
+    ns = lambda f: ((f[6 + 8] * 60 + f[6 + 9]) * 60 + f[6 + 10]) * 10**9 + int.from_bytes(f[6 + 12:6 + 16], "little")
+    assert ns(second) > ns(first)
+
+
+@pytest.mark.parametrize("picky,why", [
+    (dict(time_code=5), "refused the time: receiver not ready (5)"),
+    (dict(lose=9), "did not acknowledge the time"),
+])
+def test_no_ephemerides_without_the_time(clock, picky, why):
+    sim = Picky(**picky)
+    sim.ackaiding = 1
+    host = timesrc.HostTime(True, 0.002, "test")
+    eph = [("GPS ephemeris sv 1", ubx_mga.frame(0x00, bytes((1, 0, 1, 0)) + bytes(64)))]
+    report = inject.inject(Receiver(SimTransport(sim)), eph, host, 18, None, 0.2, 1, 0.05)
+    assert why in report.stopped
+    assert all(f[3] == 0x40 for f in sim.written)            # no ephemeris written
+
+
+def test_a_clock_step_stops_the_session(clock):
+    sim = Picky()
+    sim.ackaiding = 1
+    host = timesrc.HostTime(True, 0.002, "test")
+    clock["now"] += 1.0                                      # stepped a second after the check
+    report = inject.inject(Receiver(SimTransport(sim)), [], host, 18, None, 0.2, 1, 0.05)
+    assert "moved 1000 ms" in report.stopped and sim.written == []
+
+
+@pytest.mark.parametrize("eph_code,wait", [(2, 3600), (5, 300)])
+def test_no_ephemeris_taken_is_a_failure(clock, trusted, tmp_path, eph_code, wait):
+    from smol_assist_client import state
+    path = tmp_path / "state.json"
+    service = SimService(make_store(), lambda: clock["now"] - 30)
+    sim = Picky(eph_code=eph_code)
+    assert run_inject(service, SimGpsd(sim), "--state", str(path)) == 1
+    saved = state.load(path)
+    assert saved.assisted is None and saved.failed is not None    # not remembered as assisted
+    assert max(state.RETRY_AFTER_FAILURE, saved.retry_after or 0) == wait
+    for step, status, fetched in ((wait - 30, 0, 1), (60, 1, 2)):   # waits, then tries again
+        clock["now"] += step
+        sim.msss += step * 1000
+        assert run_inject(service, SimGpsd(sim), "--state", str(path)) == status
+        assert len(service.requests) == fetched
+
+
+def test_some_ephemerides_taken_is_assisted():
+    from smol_assist_client.receiver import SendReport
+    r = SendReport(taken=["INI-TIME_UTC", "GPS utc", "GPS ephemeris sv 3"], refused=[("GPS ephemeris sv 4", 5, "x")])
+    assert inject.outcome(r, 2) == (True, None, "1 of 2 ephemerides taken")
+    assert inject.outcome(SendReport(taken=["INI-TIME_UTC"]), 0)[0] is False

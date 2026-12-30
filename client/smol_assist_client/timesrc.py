@@ -8,7 +8,12 @@ is |offset| + root delay / 2 + root dispersion, the same bound chronyc shows.
 from __future__ import annotations
 
 import subprocess
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
+
+# How far our clock may move against the monotonic one between the check and the
+# time sent, beyond the bound itself: chrony slewing normally, not a step.
+STEP_ALLOWANCE_S = 0.05
 
 
 @dataclass
@@ -16,6 +21,14 @@ class HostTime:
     synchronised: bool
     accuracy_s: float           # bound on our clock's error
     source: str                 # what said so
+    # Both clocks when it was checked, to see a step between the check and its use.
+    checked_real: float = field(default_factory=lambda: time.time())
+    checked_mono: float = field(default_factory=lambda: time.monotonic())
+
+    def stepped(self) -> float:
+        """How far our clock has moved against the monotonic one since the check: more
+        than accuracy_s + STEP_ALLOWANCE_S, and the bound no longer holds (TRUST)."""
+        return (time.time() - self.checked_real) - (time.monotonic() - self.checked_mono)
 
 
 def from_chrony(chronyc: str = "chronyc", timeout: float = 5.0) -> HostTime:

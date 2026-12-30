@@ -17,8 +17,10 @@ the system's Python, chrony for the time. The model:
   there and sends nothing. Without one it fetches assistance and writes it,
   but only once per receiver start-up and again when that set is due (the
   service's `expires`, at least 5 minutes on), and 5 minutes after a failed
-  fetch: it remembers its fetches in `/var/lib/smol-assist-client/`, which
-  both share. Nothing is logged while the receiver has a fix.
+  fetch or a session in which the receiver took no ephemeris (an hour if it
+  takes none of these messages): it remembers this in
+  `/var/lib/smol-assist-client/`, which both share. Nothing is logged while
+  the receiver has a fix.
 - **No account of its own.** The unit runs under a transient user
   (`DynamicUser=`) with the file system read-only. It needs only the network
   and gpsd's socket (or, in serial mode, the device).
@@ -199,7 +201,7 @@ working; copy the key across to change it.
 | Code | Meaning | The unit |
 | --- | --- | --- |
 | 0 | Done, or the receiver has a fix | Ends |
-| 1 | The receiver refused frames, or some had no MGA-ACK | Fails; remembered, so no new set until it is due or the receiver restarts |
+| 1 | The receiver refused frames, some had no MGA-ACK, or it did not take the time (then nothing else is sent) | Fails. If any ephemeris was taken, remembered as assisted: no new set until it is due or the receiver restarts. Otherwise tried again in 5 minutes, or an hour if every refusal says the receiver does not take these messages |
 | 2 | Bad arguments or configuration | Fails every minute until the file is fixed |
 | 3 | This host's time is not trusted (chrony not synchronised): nothing sent | Fails; the next minute tries again (just after boot) |
 | 4 | The service, gpsd or the receiver could not be reached | Fails; the receiver: next minute; the service: 5 minutes, or its `Retry-After` |

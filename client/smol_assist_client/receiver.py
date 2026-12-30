@@ -11,6 +11,7 @@ from __future__ import annotations
 import struct
 import time
 from dataclasses import dataclass, field
+from typing import Callable
 
 from smol_assist import ubx_mga
 
@@ -61,6 +62,8 @@ class SendReport:
     refused: list[tuple[str, int, str]] = field(default_factory=list)   # (what, infoCode, meaning)
     unacknowledged: list[str] = field(default_factory=list)
     timings: list[tuple[str, int, float]] = field(default_factory=list)  # (what, writes, s to its ACK)
+    taken: list[str] = field(default_factory=list)                       # what was accepted
+    stopped: str | None = None    # why the rest was not sent (inject: the time not taken)
 
 
 class Receiver:
@@ -163,25 +166,29 @@ class Receiver:
 
     # --- assistance ----------------------------------------------------------------------------
 
-    def send_assistance(self, frames: list[tuple[str, bytes]], ack_timeout: float = 1.5,
-                        retries: int = 1, window: int = 1) -> SendReport:
+    def send_assistance(self, frames: list[tuple[str, bytes | Callable[[], bytes]]],
+                        ack_timeout: float = 1.5, retries: int = 1, window: int = 1) -> SendReport:
         """Send the frames, each answered by its MGA-ACK, with at most `window` written and
         not yet answered (1: stop and wait, u-blox's advice, so the receiver's input buffer
         never overflows). An ACK is matched to its frame by message ID and the first four
         payload bytes (type, version, svId), which differ between the frames of one set.
         A frame unanswered after ack_timeout is written again, up to `retries` times.
-        frames: (description, frame). The report times each frame from its last write
-        to its ACK."""
+        frames: (description, frame), or (description, a function that builds the frame)
+        for one that must be built at the moment it is written: MGA-INI-TIME_UTC, whose
+        time is applied on receipt, so a copy written again later would be stale (TRUST).
+        The report times each frame from its last write to its ACK. Refusals are
+        reported, never acted on here: what follows from them is the caller's."""
         report = SendReport()
         pending: dict[tuple[int, bytes], list] = {}     # key -> [what, frame, written, writes]
         nxt = 0
         while nxt < len(frames) or pending:
             while nxt < len(frames) and len(pending) < max(1, window):
-                what, frame = frames[nxt]
+                what, source = frames[nxt]
                 nxt += 1
+                frame = source() if callable(source) else source
                 self.t.send(frame)
                 report.sent += 1
-                pending[(frame[3], bytes(frame[6:10]))] = [what, frame, time.monotonic(), 1]
+                pending[(frame[3], bytes(frame[6:10]))] = [what, source, time.monotonic(), 1]
             soonest = min(p[2] for p in pending.values()) + ack_timeout
             self._collect(max(0.0, min(0.25, soonest - time.monotonic())))
             now = time.monotonic()
@@ -199,16 +206,15 @@ class Receiver:
                 report.timings.append((what, entry[3], now - entry[2]))
                 if payload[0] == 1:
                     report.accepted += 1
+                    report.taken.append(what)
                 else:
                     report.refused.append((what, payload[2], INFO.get(payload[2], "?")))
-                    if payload[2] == 1 and what.startswith("INI-TIME"):
-                        raise ReceiverError("the receiver refused the time: nothing else will be used")
             self.frames = kept[-100:]
             for key, entry in list(pending.items()):
                 if now - entry[2] < ack_timeout:
                     continue
                 if entry[3] <= retries:
-                    self.t.send(entry[1])
+                    self.t.send(entry[1]() if callable(entry[1]) else entry[1])
                     report.sent += 1
                     entry[2], entry[3] = now, entry[3] + 1
                 else:

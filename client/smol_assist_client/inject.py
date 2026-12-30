@@ -20,13 +20,19 @@ What it does, in order:
     (0.1 degree by default: the service needs no more), checks `generated`
     against our clock, keeps items valid for 10 more minutes that this
     receiver takes;
- 4. turns on CFG-NAVSPG-ACKAIDING (RAM only), sends MGA-INI-TIME_UTC, then
-    MGA-INI-POS_LLH with the precise position (it never leaves this host),
-    then the frames, each answered by its MGA-ACK; puts ACKAIDING back.
+ 4. turns on CFG-NAVSPG-ACKAIDING (RAM only), sends MGA-INI-TIME_UTC (built
+    afresh at each write), then MGA-INI-POS_LLH with the precise position (it
+    never leaves this host), then the frames, each answered by its MGA-ACK;
+    puts ACKAIDING back. Nothing after the time unless the receiver takes it,
+    and nothing at all if our clock stepped since step 2;
+ 5. with --state, remembers the set as assisted only if an ephemeris was
+    taken; otherwise a failure, tried again in 5 minutes (an hour if the
+    receiver takes none of these messages), or at once after a restart.
 
 Exit status: 0 done (or the receiver has a fix), 1 the receiver refused or
-missed frames, 2 bad arguments or configuration, 3 our time is not trusted,
-4 the service or the receiver could not be reached.
+missed frames, or did not take the time, 2 bad arguments or configuration,
+3 our time is not trusted, 4 the service or the receiver could not be
+reached.
 """
 from __future__ import annotations
 
@@ -49,6 +55,27 @@ from .transport import DeviceTransport, GpsdTransport, TransportError
 # pulse), so the accuracy sent must cover the trip: building, gpsd, USB or UART, and the
 # receiver's own queue. Claiming less than that misleads the receiver.
 TIME_TRANSIT_ALLOWANCE = 0.05
+
+# MGA-ACK infoCodes meaning the receiver does not take these messages at all (version,
+# size, type): trying again in five minutes would fare no better.
+INCOMPATIBLE = {2, 3, 6}
+RETRY_AFTER_INCOMPATIBLE = 3600
+
+
+def outcome(report: SendReport, sent_ephemerides: int) -> tuple[bool, float | None, str]:
+    """(assisted, retry_after for a failure, what to say). Assisted only if at least one
+    ephemeris was taken: then the set is remembered until it is due. Otherwise a failure,
+    tried again in five minutes (state.RETRY_AFTER_FAILURE), or in an hour if every
+    refusal says the receiver cannot take these messages."""
+    taken = sum(1 for what in report.taken if " ephemeris" in what)
+    if report.stopped is None and taken:
+        return True, None, f"{taken} of {sent_ephemerides} ephemerides taken"
+    why = report.stopped or (f"no ephemeris taken (of {sent_ephemerides})" if sent_ephemerides
+                             else "no ephemeris for this receiver in the set")
+    codes = {code for _, code, _ in report.refused}
+    if codes and codes <= INCOMPATIBLE:
+        return False, RETRY_AFTER_INCOMPATIBLE, why + ": the receiver does not take these messages"
+    return False, None, why
 
 
 def _to_journal() -> bool:
@@ -93,27 +120,44 @@ def inject(rx: Receiver, assistance: list[tuple[str, bytes]], host: timesrc.Host
            ack_timeout: float = 1.5, window: int = 1,
            transit: float = TIME_TRANSIT_ALLOWANCE) -> SendReport:
     """Time, position, then the assistance frames, paced by MGA-ACK; ACKAIDING put back after.
-    host None: no time is sent (only for a receiver that already knows the time)."""
+    host None: no time is sent (only for a receiver that already knows the time).
+
+    The time is built afresh at each write, so a copy written again after a lost ACK
+    is not stale. Unless the receiver takes it, nothing else is sent (report.stopped):
+    ephemerides without the time are refused, and the session would be wasted. Nor is
+    anything sent if our clock moved more than its bound since it was checked."""
     previous = rx.get_ackaiding()
     if not previous:
         rx.set_ackaiding(1)
     try:
         rx.drain()
-        first: list[tuple[str, bytes]] = []
+        first: list[tuple[str, object]] = []
         if host is not None:
-            first.append(("INI-TIME_UTC", ubx_mga.time_utc(time.time(), host.accuracy_s + transit,
-                                                           leap)))
+            moved = host.stepped()
+            if abs(moved) > host.accuracy_s + timesrc.STEP_ALLOWANCE_S:
+                report = SendReport()
+                report.stopped = f"this host's clock moved {moved * 1e3:.0f} ms since it was checked"
+                return report
+            # TRUST: stamped as it is written, each time it is written.
+            first.append(("INI-TIME_UTC", lambda: ubx_mga.time_utc(time.time(), host.accuracy_s + transit,
+                                                                   leap)))
         if position is not None:
             lat, lon, alt, acc = position
             first.append(("INI-POS_LLH", ubx_mga.pos_llh(lat, lon, alt, acc)))
         # In order, so the time is taken first; with a window both go at once.
         report = rx.send_assistance(first, ack_timeout, window=window)
+        if host is not None and "INI-TIME_UTC" not in report.taken:
+            refused = [f"{meaning} ({code})" for what, code, meaning in report.refused if what == "INI-TIME_UTC"]
+            report.stopped = ("the receiver refused the time: " + refused[0] if refused
+                              else "the receiver did not acknowledge the time")
+            return report
         more = rx.send_assistance(assistance, ack_timeout, window=window)
         report.sent += more.sent
         report.accepted += more.accepted
         report.refused += more.refused
         report.unacknowledged += more.unacknowledged
         report.timings += more.timings
+        report.taken += more.taken
         return report
     finally:
         if not previous:
@@ -237,13 +281,19 @@ def run(s: config.Settings, *, state_path: Path | None = None, force: bool = Fal
         started = time.monotonic()
         report = inject(rx, built.frames, host, leap, s.position, s.ack_timeout_s, s.window, s.transit_s)
         elapsed = time.monotonic() - started
-        # Remembered once written, refused frames or not: the same set again a minute later
-        # would fare no better. A run cut short (the receiver lost) is not remembered, so the
-        # next one tries again.
+        sent_ephemerides = sum(1 for what, _ in built.frames if " ephemeris" in what)
+        assisted, retry_after, summary = outcome(report, sent_ephemerides)
+        # Assisted (an ephemeris taken): remembered until the set is due, since the same set
+        # again a minute later would fare no better. Not taken: a failure, tried again in
+        # five minutes (an hour if the receiver takes none of these messages), or at once
+        # if the receiver restarts. A run cut short (the receiver lost) is not remembered.
         if args.state is not None:
-            state.save(args.state, state.after_assist(receiver_start, now, answer.get("expires")))
+            if assisted:
+                state.save(args.state, state.after_assist(receiver_start, now, answer.get("expires")))
+            else:
+                state.save(args.state, state.after_failure(memory, receiver_start, time.time(), retry_after))
         log(f"sent {report.sent}, accepted {report.accepted}, refused {len(report.refused)}, "
-            f"unacknowledged {len(report.unacknowledged)} in {elapsed:.1f} s")
+            f"unacknowledged {len(report.unacknowledged)} in {elapsed:.1f} s: {summary}")
         if args.timing:
             print_timings(report.timings, log)
         if report.refused:
@@ -254,8 +304,11 @@ def run(s: config.Settings, *, state_path: Path | None = None, force: bool = Fal
             print(json.dumps({"client": CLIENT_VERSION, "receiver": identity.__dict__ if identity else None,
                               "accepted": report.accepted, "sent": report.sent,
                               "refused": report.refused, "unacknowledged": report.unacknowledged,
-                              "skipped": built.skipped, "expires": answer.get("expires")}, indent=1))
-        return 0 if not report.refused and not report.unacknowledged else 1
+                              "skipped": built.skipped, "expires": answer.get("expires"),
+                              "assisted": assisted, "outcome": summary}, indent=1))
+        if report.stopped is not None:
+            log(f"stopped: {report.stopped}")
+        return 0 if assisted and not report.refused and not report.unacknowledged else 1
     except fetch.FetchError as exc:
         log(f"service: {exc}")
         if args.state is not None and receiver_start is not None:

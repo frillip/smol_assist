@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+Client:
+- **MGA-INI-TIME_UTC is built at each write.** A copy written again after a
+  lost MGA-ACK (1.5 s later) used to be the same bytes, so a stale time with
+  the original accuracy.
+- **Nothing after a time the receiver did not take** (refused for any
+  reason, or no MGA-ACK). It used to stop only on infoCode 1, which a
+  receiver does not send about the time itself, so never.
+- **Assisted only if an ephemeris was taken.** A session with none taken was
+  remembered as assisted, and the watcher or timer then left the receiver
+  without a fix until the set was due (up to an hour). Now a failure: tried
+  again in 5 minutes, or an hour if every refusal says the receiver does not
+  take these messages (infoCode 2, 3 or 6).
+- **A clock step stops the session.** If this host's clock moved by more
+  than its bound between the chrony check and the time being sent, nothing
+  is sent.
+
 - **The path is now `/smol/assist/api/v1/`** (was `/smol_assist/api/v1/`),
   as SmolTzinfo's `/smol/tzinfo/api/v1/`: `/smol/` is the root for every
   service. The client asks the new path. The Apache and nginx examples map
