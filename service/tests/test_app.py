@@ -119,7 +119,10 @@ def test_assist_rate_limit(tmp_path, monkeypatch):
     assert codes == [200, 200, 200, 200, 429]
     limited = c.get(f"{API}/assist?content=fields")
     assert limited.status_code == 429 and int(limited.headers["Retry-After"]) > 0
-    freeze(monkeypatch, now + 300)                 # 12 an hour: one more after 5 min
+    freeze(monkeypatch, now + 300)                 # the host's clock moved on: not enough
+    assert c.get(f"{API}/assist?content=fields&gnss=gps").status_code == 429
+    later = time.monotonic() + 300                 # 12 an hour: one more after 5 min
+    monkeypatch.setattr(time, "monotonic", lambda: later)
     assert c.get(f"{API}/assist?content=fields&gnss=gps").status_code == 200
 
 

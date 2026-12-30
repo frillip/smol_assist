@@ -27,6 +27,11 @@ Service store:
 - **RINEX headers without `LEAP SECONDS`** use the store's current offset,
   not the compiled 18: after a future leap second, `dtLS` would have been a
   second wrong.
+- **The rate limit's cost is bounded:** at most 10,000 addresses are
+  remembered, and each request forgets up to two idle ones, where past 10,000
+  each new address had looked through them all.
+- **The rate limit goes by a monotonic clock.** With the host's clock set
+  back an hour, every client seen before had to wait most of it.
 - The store snapshot is version 3 (deliveries kept). Version 2 is read and
   written back as 3.
 

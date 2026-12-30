@@ -46,6 +46,7 @@ USABLE = {"ok", "degraded"}
 
 RATE_PER_HOUR = 12              # per address (IPv6: per /64)
 RATE_BURST = 4
+RATE_ADDRESSES = 10000          # remembered at once, about 2 MB of them; a home server sees a few
 CACHE_SECONDS = 60
 
 
@@ -75,11 +76,17 @@ class StoreReader:
 
 
 class RateLimiter:
-    """Token bucket per address: RATE_BURST at once, refilled at RATE_PER_HOUR."""
+    """Token bucket per address: RATE_BURST at once, refilled at RATE_PER_HOUR.
 
-    def __init__(self, per_hour: float = RATE_PER_HOUR, burst: int = RATE_BURST):
+    Kept in the order last used, so the work and the memory a request can cost
+    are bounded, whoever asks: the ones to forget are at the front.
+    """
+
+    def __init__(self, per_hour: float = RATE_PER_HOUR, burst: int = RATE_BURST,
+                 max_addresses: int = RATE_ADDRESSES):
         self.rate = per_hour / 3600.0
         self.burst = burst
+        self.max_addresses = max_addresses
         self.buckets: dict[str, tuple[float, float]] = {}
         self.lock = threading.Lock()
 
@@ -96,23 +103,31 @@ class RateLimiter:
         return str(ip)
 
     def take(self, address: str, now: float) -> float:
-        """0 if allowed, else seconds until the next request would be."""
+        """0 if allowed, else seconds until the next request would be. now: a monotonic clock."""
         key = self.key(address)
         with self.lock:
-            tokens, last = self.buckets.get(key, (float(self.burst), now))
+            # Out and in again: to the end of the order.
+            tokens, last = self.buckets.pop(key, (float(self.burst), now))
             tokens = min(self.burst, tokens + (now - last) * self.rate)
-            if tokens >= 1:
-                self.buckets[key] = (tokens - 1, now)
-                if len(self.buckets) > 10000:
-                    self._sweep(now)
-                return 0.0
-            self.buckets[key] = (tokens, now)
-            return (1 - tokens) / self.rate
+            allowed = tokens >= 1
+            self.buckets[key] = (tokens - 1 if allowed else tokens, now)
+            self._forget(now)
+            return 0.0 if allowed else (1 - tokens) / self.rate
 
-    def _sweep(self, now: float) -> None:
+    def _forget(self, now: float) -> None:
+        """Drop the addresses idle longest: two at most, as a request adds one at most.
+
+        One whose bucket has filled again is as good as new, and nothing is
+        lost. Past max_addresses one goes earlier, and that address has a fresh
+        burst: better than turning every new address away, and whoever has
+        10,000 to ask from gains nothing by it.
+        """
         full = self.burst / self.rate
-        for k in [k for k, (_, last) in self.buckets.items() if now - last > full]:
-            del self.buckets[k]
+        for _ in range(2):
+            key, (_, last) = next(iter(self.buckets.items()))
+            if now - last <= full and len(self.buckets) <= self.max_addresses:
+                return
+            del self.buckets[key]
 
 
 def client_address(trust_proxy: bool) -> str:
@@ -199,7 +214,8 @@ def create_app(data_dir: str | None = None) -> Flask:
     @app.get(f"{API_PREFIX}/assist")
     def assist_endpoint():
         now = time.time()
-        wait = limiter.take(client_address(trust_proxy), now)
+        # Not by now: the host's clock set back would leave every address in debt.
+        wait = limiter.take(client_address(trust_proxy), time.monotonic())
         if wait:
             seconds = math.ceil(wait)
             return error(429, "rate_limited", f"Too many requests: try again in {seconds} s",
