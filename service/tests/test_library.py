@@ -1,8 +1,7 @@
-"""The contract test: responses rendered by this service, read by client_c as a client reads them.
+"""The contract test: responses rendered by this service, read by the library as a client reads them.
 
-client_c (the portable C reader, store and plan in ../client_c) is what a Smol Clock and
-the ESP32 library read /assist with, and clients in the field cannot be updated with the
-service. So every change to the service is checked here against the C code: the app
+The library (the portable C reader, store and plan in ../src) is what a Smol Clock reads
+/assist with, and clients in the field cannot be updated with the service. So every change to the service is checked here against the C code: the app
 renders real responses (frames and fields, with and without a position, each receiver
 family's systems, errors) from a store holding every system, and the C reader, built on
 this host with the sanitisers, must take each one whole:
@@ -16,11 +15,12 @@ this host with the sanitisers, must take each one whole:
   holds.
 
 The service never serves a record within its margin of expiry, so the plan's own margin
-(and the reader's other edges) are checked by client_c's unit tests, run here too.
+(and the reader's other edges) are checked by the library's unit tests, run here too.
 
 Cut into different pieces each run (the seed), as a network read would. Needs gcc;
-skipped without it. SMOL_ASSIST_C_DIR points it at another copy of the same files (a
-clock's synced copy, say) instead of ../client_c.
+skipped without it. SMOL_ASSIST_C_DIR points it at another copy of the same files (an
+earlier release's, say, to check that clients in the field still read this service)
+instead of ../src.
 """
 
 from __future__ import annotations
@@ -44,8 +44,9 @@ from .test_ubx_mga import NF, NOW, store as encoder_store
 
 API = "/smol/assist/api/v1"
 ROOT = Path(__file__).resolve().parents[2]
-CLIENT_C = Path(os.environ.get("SMOL_ASSIST_C_DIR", ROOT / "client_c")).resolve()
-READER = ROOT / "client_c" / "tests" / "contract_reader.c"
+LIBRARY = Path(os.environ.get("SMOL_ASSIST_C_DIR", ROOT / "src")).resolve()
+TESTS = ROOT / "tests"
+READER = TESTS / "contract_reader.c"
 
 SYSTEMS = ["gps", "gal", "bds", "qzss", "glo"]                     # AssistSystem order
 KINDS = ["utc", "time_offset", "iono", "ephemeris"]                 # AssistKind order
@@ -61,14 +62,14 @@ def reader(tmp_path_factory):
     cc = shutil.which("gcc") or shutil.which("cc")
     if cc is None:
         pytest.skip("no C compiler")
-    out = tmp_path_factory.mktemp("client_c") / "contract_reader"
-    sources = [str(CLIENT_C / n) for n in ("assist_json.c", "assist_store.c", "assist_plan.c")]
+    out = tmp_path_factory.mktemp("library") / "contract_reader"
+    sources = [str(LIBRARY / n) for n in ("assist_json.c", "assist_store.c", "assist_plan.c")]
     flags = ["-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror"]
     san = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
-    built = subprocess.run([cc, *flags, *san, "-I", str(CLIENT_C), "-o", str(out), str(READER), *sources],
+    built = subprocess.run([cc, *flags, *san, "-I", str(LIBRARY), "-o", str(out), str(READER), *sources],
                            capture_output=True, text=True)
     if built.returncode != 0 and "sanitize" in built.stderr:
-        built = subprocess.run([cc, *flags, "-I", str(CLIENT_C), "-o", str(out), str(READER), *sources],
+        built = subprocess.run([cc, *flags, "-I", str(LIBRARY), "-o", str(out), str(READER), *sources],
                                capture_output=True, text=True)
     assert built.returncode == 0, built.stderr
     return out
@@ -166,7 +167,7 @@ def test_store_holds_every_system(app, monkeypatch):
 
 @pytest.mark.parametrize("query", QUERIES)
 @pytest.mark.parametrize("family", sorted(FAMILIES))
-def test_client_c_reads_what_the_service_sends(reader, app, monkeypatch, tmp_path, query, family):
+def test_library_reads_what_the_service_sends(reader, app, monkeypatch, tmp_path, query, family):
     response = fetch(app, query, monkeypatch)
     assert response.status_code == 200
     body = response.get_data()
@@ -204,20 +205,20 @@ def test_responses_within_the_readers_limits(app, monkeypatch, query):
     ("content=ubx&gnss=gps,sbas,xyz", 400, "invalid_gnss"),
     ("content=ubx&lat=51.2", 400, "incomplete_coordinates"),
 ])
-def test_client_c_reads_errors(reader, app, monkeypatch, tmp_path, query, status, code):
+def test_library_reads_errors(reader, app, monkeypatch, tmp_path, query, status, code):
     response = fetch(app, query, monkeypatch)
     assert response.status_code == status
     got = read(reader, tmp_path, response.get_data(), 1, NOW + 60, 7)
     assert got["result"] == ERROR and got["error_code"] == code and got["items"] == []
 
 
-def test_client_c_refuses_a_stale_response(reader, app, monkeypatch, tmp_path):
+def test_library_refuses_a_stale_response(reader, app, monkeypatch, tmp_path):
     body = fetch(app, "content=ubx", monkeypatch).get_data()
     got = read(reader, tmp_path, body, 1, NOW + 30 + 601, 11)
     assert got["result"] == STALE
 
 
-def test_client_c_reads_the_rate_limit(reader, app, monkeypatch, tmp_path):
+def test_library_reads_the_rate_limit(reader, app, monkeypatch, tmp_path):
     monkeypatch.setattr(time, "time", lambda: NOW + 30)
     codes = []
     for _ in range(6):
@@ -228,18 +229,18 @@ def test_client_c_reads_the_rate_limit(reader, app, monkeypatch, tmp_path):
     assert got["result"] == ERROR and got["error_code"] == "rate_limited" and got["items"] == []
 
 
-def test_client_c_unit_tests(tmp_path):
+def test_library_unit_tests(tmp_path):
     cc = shutil.which("gcc") or shutil.which("cc")
     if cc is None:
         pytest.skip("no C compiler")
-    tests = CLIENT_C / "tests"
-    if not (tests / "test_core.c").exists():
-        pytest.skip(f"no unit tests beside {CLIENT_C}")
+    if LIBRARY != ROOT / "src":
+        pytest.skip("another copy: these unit tests are this one's")
     out = tmp_path / "test_core"
-    sources = [str(CLIENT_C / n) for n in ("assist_json.c", "assist_store.c", "assist_plan.c")]
+    sources = [str(LIBRARY / n) for n in ("assist_json.c", "assist_store.c", "assist_plan.c")]
     built = subprocess.run([cc, "-std=c99", "-O1", "-g", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
-                            "-fsanitize=address,undefined", "-o", str(out), str(tests / "test_core.c"), *sources],
+                            "-fsanitize=address,undefined", "-I", str(LIBRARY), "-o", str(out),
+                            str(TESTS / "test_core.c"), *sources],
                            capture_output=True, text=True)
     assert built.returncode == 0, built.stderr
-    run = subprocess.run([str(out)], cwd=tests, capture_output=True, text=True, timeout=120)
+    run = subprocess.run([str(out)], cwd=TESTS, capture_output=True, text=True, timeout=120)
     assert run.returncode == 0 and " 0 failures" in run.stdout, run.stdout + run.stderr

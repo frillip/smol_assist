@@ -3,7 +3,7 @@
 
 /*
  * smol_assist's /assist response (content=ubx), read as it arrives into a
- * store of MGA frames (portable C, host-tested; smol_assist client_c). Each
+ * store of MGA frames (portable C, host-tested). Each
  * record is checked as a receiver would check it, and kept only if the
  * receiver family can take it:
  *
@@ -41,8 +41,6 @@
 extern "C"
 {
 #endif
-
-#define ASSIST_CLIENT_C_VERSION "1.2.0-dev"
 
 #define ASSIST_FRAME_MAX      96U  // MGA-BDS-EPH, the longest (a Smol Clock's SML limit too)
 #define ASSIST_STALE_S        600U // generated this far from our UTC: not used

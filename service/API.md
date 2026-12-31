@@ -145,7 +145,7 @@ What existing clients depend on, and what must not change without a version
   `gnss.<constellation>.<utc|time_offset|iono>`, each one JSON object holding
   `valid_from`, `valid_until`, `ubx` and, for an ephemeris, `sv`. Key order
   carries no meaning, and no client reads it.
-- The C reader's limits (`client_c/`, which the clocks run): keys up to 23
+- The C reader's limits (the library in `src/`, which the clocks run): keys up to 23
   characters, nesting up to 8 levels, strings up to 159 characters (base64
   of the longest MGA frame is 128). Past them it carries on without what is
   there: a longer key matches nothing (what is under it is not read), a
@@ -157,8 +157,8 @@ What existing clients depend on, and what must not change without a version
 - The reader keeps at most 160 records of one response (those its receiver
   cannot take are not counted): about 125 for an M9 without a position
   today (estimated).
-- Checked on every change: `service/tests/test_client_c.py` renders
-  responses with this service and reads them with `client_c/` built on the
+- Checked on every change: `service/tests/test_library.py` renders
+  responses with this service and reads them with the library built on the
   host (the contract test).
 
 ### Privacy

@@ -2,8 +2,8 @@
 #define ASSIST_JSON_H
 
 /*
- * A JSON reader fed as the bytes arrive (portable C, host-tested; smol_assist
- * client_c): the response is never held whole. A network task gives the body
+ * A JSON reader fed as the bytes arrive (portable C, host-tested; from
+ * smol_assist): the response is never held whole. A network task gives the body
  * in pieces of whatever size its reads return; a reader that wants a whole
  * document, or a stream it can pull from, needs the whole body in RAM or a
  * second task.

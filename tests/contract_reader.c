@@ -13,7 +13,7 @@
  *    "items": [[system, kind, sv, valid_from, valid_until, "hex"], ...],
  *    "plan": [index, ...]}
  *
- * Built against client_c by service/tests/test_client_c.py, or against
+ * Built against ../src by service/tests/test_library.py, or against
  * another copy of the same files (SMOL_ASSIST_C_DIR): only the store and
  * plan calls common to every copy are used, and plan's held is NULL.
  */

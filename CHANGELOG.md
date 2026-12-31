@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The repository is also an Arduino library, `SmolAssist`.** `client_c/` is
+  now `src/`, its tests are in `tests/`, and `SmolAssist.h` includes all of it.
+  The code is unchanged. Its version is `SMOL_ASSIST_VERSION` in `SmolAssist.h`
+  (was `ASSIST_CLIENT_C_VERSION`), the same as in `library.properties`. The
+  entries below call it `client_c`. The service and the Linux client have not
+  moved: nothing to do for an installation.
+
 From the adversarial review (items 9 and 16):
 - **client_c: a plan cut short by `max` is never parameters alone.**
   `assist_plan()` returned the parameter sets ahead of the first ephemeris

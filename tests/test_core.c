@@ -1,16 +1,14 @@
 /*
- * client_c on the host: the streaming JSON reader, the store (against two
+ * The library on the host: the streaming JSON reader, the store (against two
  * real /assist responses, their location moved) and the plan. The contract
- * test (service/tests/test_client_c.py) feeds it responses rendered by the
+ * test (service/tests/test_library.py) feeds it responses rendered by the
  * service itself.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../assist_json.h"
-#include "../assist_plan.h"
-#include "../assist_store.h"
+#include "SmolAssist.h"
 
 static int checks;
 static int failures;

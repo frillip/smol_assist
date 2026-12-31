@@ -1,8 +1,10 @@
-# client_c
+# The SmolAssist library
 
-The portable core of a `content=ubx` client, in C99 with no dependencies
-beyond the C library: what a Smol Clock's ESP32 reads `/assist` with, and
-what the ESP32 library and other embedded clients are built on.
+A `content=ubx` client's core, in C99 with no dependencies beyond the C
+library: what a Smol Clock's ESP32 reads `/assist` with. For Arduino, put the
+whole repository in the sketchbook's `libraries` folder (as `SmolAssist`), a
+clone or a git submodule, and include `SmolAssist.h`. Elsewhere, compile the
+three `.c` files here.
 
 | File | What |
 | --- | --- |
@@ -12,12 +14,14 @@ what the ESP32 library and other embedded clients are built on.
 
 Not here, because it depends on where the client runs: the fetch (HTTPS,
 TLS buffers), when to fetch, and how frames reach the receiver (a UART with
-MGA-ACK pacing, or a Smol Clock's SML link to its PIC). Those live in the
-ESP32 library and in each client.
+MGA-ACK pacing, or a Smol Clock's SML link to its PIC). Those are each
+client's own for now.
 
 ## Using it
 
 ```c
+#include <SmolAssist.h>
+
 static AssistStore store;                      // zeroed once (static)
 
 assist_store_start(&store, ASSIST_STORE_CAPACITY, ASSIST_FAMILY_M9);
@@ -38,27 +42,25 @@ assist_store_free(&store);
 
 Request `content=ubx`, the systems the receiver takes (`gnss=gps,gal,bds,qzss`
 for an F10, add `glo` otherwise), and a position rounded to `prec=1` or none.
-The client's obligations (API.md, *Clients*): a response more than 10 minutes
+The client's obligations (`service/API.md`, *Clients*): a response more than 10 minutes
 from your UTC is refused by `assist_store_finish`, and `assist_plan` sends
 only what stays valid 10 more minutes; send the receiver your time
 (MGA-INI-TIME_UTC) first, and pace the frames by MGA-ACK.
 
 ## Tests
 
-- `tests/`: `make` runs the unit tests (`test_core.c`, against two real
+- `../tests/`: `make` runs the unit tests (`test_core.c`, against two real
   responses in `fixtures/`) with the address and undefined-behaviour
   sanitisers.
-- The contract test, `service/tests/test_client_c.py`, run with the
+- The contract test, `service/tests/test_library.py`, run with the
   service's tests: responses rendered by the service (frames and fields,
   with and without a position, each family, errors, the rate limit) read by
   this code, cut into random pieces. It also runs the unit tests.
-  `SMOL_ASSIST_C_DIR=/path/to/copy` runs it against another copy of these
-  files, such as a clock's.
+  `SMOL_ASSIST_C_DIR=/path/to/src` runs it against another copy of these
+  files, such as an earlier release's.
 
-## Copies
+## Version
 
-Clients that build only what is inside their own tree (Arduino sketches,
-PlatformIO projects) keep a copy of these files. smol_clock's is in
-`esp_src/src/assist/lib/`, refreshed by its `tools/sync_common.py` from a
-smol_assist checkout, which records the version and commit it came from
-(`ASSIST_CLIENT_C_VERSION` in `assist_store.h`).
+`SMOL_ASSIST_VERSION` in `SmolAssist.h`, and `library.properties`: one version
+for the whole repository, so a release may change the service only. The
+changelog says which.

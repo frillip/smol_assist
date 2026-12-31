@@ -222,6 +222,8 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# client_c host test binaries
-client_c/tests/test_core
-client_c/tests/contract_reader
+# The library's host test binaries
+/tests/test_core
+/tests/test_header
+/tests/contract_reader
+/tests/*.o

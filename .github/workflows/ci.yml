@@ -1,6 +1,6 @@
 # Every push and pull request, on GitHub's own runners: the service's tests
-# (the contract test with client_c among them), the Linux client's, and
-# client_c's on its own with two compilers and for a 32-bit Arm target.
+# (the contract test with the library among them), the Linux client's, and
+# the library's (src/) on its own with two compilers and for a 32-bit Arm target.
 name: CI
 
 on:
@@ -57,24 +57,25 @@ jobs:
         working-directory: client
         run: python -W error::SyntaxWarning -m pytest -q -rs
 
-  client_c:
+  library:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: gcc, with the address and undefined-behaviour sanitisers
-        working-directory: client_c/tests
+        working-directory: tests
         run: >
           make CC=gcc CFLAGS="-std=c99 -O1 -g -Wall -Wextra -Wpedantic -Werror
           -fsanitize=address,undefined -fno-omit-frame-pointer"
       - name: clang
-        working-directory: client_c/tests
+        working-directory: tests
         run: |
           make clean
-          make CC=clang CFLAGS="-std=c99 -O1 -g -Wall -Wextra -Wpedantic -Werror"
+          make CC=clang CXX=clang++ CFLAGS="-std=c99 -O1 -g -Wall -Wextra -Wpedantic -Werror" \
+            CXXFLAGS="-std=c++17 -O1 -g -Wall -Wextra -Werror"
       - name: Cortex-M4 (32-bit), compiled and sized
-        working-directory: client_c
+        working-directory: src
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q gcc-arm-none-eabi

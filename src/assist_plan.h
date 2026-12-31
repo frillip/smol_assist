@@ -2,8 +2,7 @@
 #define ASSIST_PLAN_H
 
 /*
- * What to send the receiver from the store (portable C, host-tested;
- * smol_assist client_c): the difference between what the store holds and
+ * What to send the receiver from the store (portable C, host-tested): the difference between what the store holds and
  * what the receiver holds, in the API's injection order.
  *
  *   - Only items valid now by our UTC and for ASSIST_MARGIN_S more (the

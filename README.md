@@ -29,7 +29,8 @@ after a cold boot, with the receiver probably fixed about 7 s in.
 | --- | --- |
 | `service/` | The service: data acquisition (`smol_assist.acquire`), the ingest daemon and store (`smol_assist.ingest`), and the web API (`smol_assist.app`). API: `service/API.md`; installing: `service/INSTALL.md` |
 | `client/` | The reference Linux client: `smol-assist-inject` (builds frames from the fields, writes them through gpsd or the device), `smol-assist-client-watch` (runs it within seconds of the receiver losing its fix) and `smol-assist-validate` (checks the service's `content=ubx` frames). See `client/README.md`; installing: `client/INSTALL.md` |
-| `client_c/` | The portable C core of a `content=ubx` client (streaming JSON reader, frame store, plan), as the Smol Clocks run it; checked against the service by a contract test. See `client_c/README.md` |
+| `src/` | The client library for microcontrollers, in portable C: a `content=ubx` client's streaming JSON reader, frame store and plan, as the Smol Clocks run it. With `library.properties`, this repository is an Arduino library as it stands: only `src/` is compiled. See `src/README.md` |
+| `tests/` | The library's tests, run on the host. The service's tests also check it against the service's own responses |
 | `CHANGELOG.md` | What changed in each release |
 
 ## Service
@@ -92,7 +93,8 @@ after a cold boot, with the receiver probably fixed about 7 s in.
 
 The Smol Clock's own client (a `content=ubx` client on its ESP32, with the
 PIC's side in SML 2.17) lives in smol_clock, `esp_src/src/assist/`, built on
-a copy of `client_c/`. An ESP32 Arduino library on the same core is planned.
+the library in `src/`. The library does not fetch or write to the receiver by
+itself yet: that part is planned.
 
 ## Acknowledgements
 
